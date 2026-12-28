@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { AnswerMarkdown } from './AnswerMarkdown.jsx';
 import { StreamingCursor } from './StreamingCursor.jsx';
 import { SourceAttribution } from './SourceAttribution.jsx';
 import { SourcePreview } from './SourcePreview.jsx';
@@ -30,14 +31,14 @@ export function MessageBubble({ message }) {
               : 'rounded-tl-sm border border-[#E2E8F0] bg-[#FFFFFF] text-[#1E293B] shadow-md'
           }`}
         >
-          <div className="whitespace-pre-wrap break-words">
-            {message.content}
-            {message.status === 'in-progress' && (
-              <span className="ml-1 inline-block align-middle">
-                <StreamingCursor />
-              </span>
-            )}
-          </div>
+          {isUser && <div className="whitespace-pre-wrap break-words">{message.content}</div>}
+          {!isUser && message.content && (
+            <AnswerMarkdown
+              content={message.content}
+              isStreaming={message.status === 'in-progress'}
+            />
+          )}
+          {!isUser && !message.content && message.status === 'in-progress' && <StreamingCursor />}
           {!isUser && message.sources && message.status === 'complete' && (
             <SourceAttribution sources={message.sources} onSourceClick={handleSourceClick} />
           )}

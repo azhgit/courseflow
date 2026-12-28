@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `/health` stays 200 when the per-minute Gemini limit is reached. Use the new `/api/v1/livez` for liveness probes.
 - `TOP_K_RESULTS`, `SIMILARITY_THRESHOLD` below 0.5 and `DATABASE_URL` for conversations now take effect.
 - Answers cite every document they were based on, most relevant first. A filename match used to hide the real source.
+- Answers are rendered as Markdown. Bold text and lists used to show raw `**` and `*`.
 - `GET /api/v1/subjects` no longer fails with a validation error.
 - `GET /api/v1/source` and `scripts/ingest_docs.py` use only the course content folders under `docs/`.
 - New Chat aborts a running answer. Rate-limit errors are no longer shown as "Connection lost".
