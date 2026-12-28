@@ -99,7 +99,7 @@ def test_health_endpoint_fast_and_healthy(tmp_path, monkeypatch) -> None:
     assert "sqlite" in payload["data"]["components"]
 
 
-def test_health_endpoint_returns_503_when_quota_exceeded(tmp_path, monkeypatch) -> None:
+def test_health_endpoint_stays_healthy_when_rate_limited(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(settings, "EVAL_SCHEDULE_ENABLED", False)
     repo = SQLiteQueryRepository(db_path=str(tmp_path / "queries.db"))
     _seed_queries(repo, count=1)
@@ -112,8 +112,7 @@ def test_health_endpoint_returns_503_when_quota_exceeded(tmp_path, monkeypatch) 
     with TestClient(app) as client:
         response = client.get("/api/v1/health")
 
-    assert response.status_code == 503
+    assert response.status_code == 200
     payload = response.json()
-    assert payload["success"] is False
-    assert payload["data"]["status"] == "degraded"
-    assert payload["data"]["components"]["gemini_api"]["status"] == "error"
+    assert payload["data"]["status"] == "healthy"
+    assert payload["data"]["components"]["gemini_api"]["status"] == "rate_limited"

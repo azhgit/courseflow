@@ -1,11 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { createPortal } from 'react-dom';
 
 export function NewChatButton({ onNewChat }) {
   const [showConfirmation, setShowConfirmation] = useState(false);
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => { setMounted(true); }, []);
 
   const handleConfirm = () => {
     onNewChat();
@@ -48,7 +45,7 @@ export function NewChatButton({ onNewChat }) {
       >
         New Chat
       </button>
-      {mounted && showConfirmation && createPortal(modal, document.body)}
+      {showConfirmation && createPortal(modal, document.body)}
     </>
   );
 }

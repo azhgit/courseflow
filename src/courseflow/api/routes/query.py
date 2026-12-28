@@ -1,6 +1,5 @@
 """Query endpoint for RAG question answering."""
 
-import asyncio
 import logging
 import math
 import re
@@ -23,6 +22,7 @@ from courseflow.api.dependencies import (
     get_token_counter,
 )
 from courseflow.api.routes.quota import get_quota_service
+from courseflow.application.answer_checks import answer_indicates_no_information
 from courseflow.application.quota_service import QuotaService
 from courseflow.application.streaming_conversation_service import StreamingConversationService
 from courseflow.application.streaming_service import streaming_metrics
@@ -46,6 +46,8 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1", tags=["query"])
 
 DOCS_DIR = Path("docs")
+SERVICE_UNAVAILABLE_MESSAGE = "The AI service is temporarily unavailable. Please try again."
+INTERNAL_ERROR_MESSAGE = "Something went wrong on our side. Please try again."
 _QUERY_STOP_WORDS = {
     "what",
     "which",
@@ -393,28 +395,7 @@ async def query_endpoint(
             if matched_sources:
                 sources = matched_sources
 
-        # If the answer indicates insufficient information, clear sources
-        answer_lower = answer.answer_text.lower()
-        negation_phrases = [
-            "cannot answer",
-            "cannot be answered",
-            "cannot provide",
-            "do not contain",
-            "doesn't contain",
-            "no information",
-            "unable to answer",
-            "not available",
-            "not found",
-            "not mentioned",
-            "not provided",
-            "not included",
-            "this question cannot",
-            "this question is not",
-            "answer cannot be found",
-            "cannot be answered",
-            "insufficient information",
-        ]
-        if any(phrase in answer_lower for phrase in negation_phrases):
+        if answer_indicates_no_information(answer.answer_text):
             sources = []
 
         # Save assistant turn after successful RAG
@@ -558,34 +539,14 @@ async def query_endpoint(
             headers={"Retry-After": str(e.retry_after)},
         )
 
-    except ServiceUnavailableError as e:
-        logger.error(f"Service unavailable: {e.message}")
-        # Even for service errors, return user-friendly message with 200 status
-        topic = _extract_topic_from_query(query_text)
-        message = f"I cannot answer that question. The provided documents do not contain information about {topic}."
-
-        try:
-            assistant_turn = ConversationTurn(
-                conversation_id=conversation_id,
-                role="assistant",
-                content=message,
-                token_count=token_counter.count_tokens(message),
-            )
-            await conversation_repo.add_turn(assistant_turn)
-        except Exception as save_error:
-            logger.warning(f"Could not save assistant turn: {save_error}")
-
-        return QueryResponse(
-            data={
-                "query_id": str(query.id),
-                "answer": message,
-                "sources": [],
-                "conversation_id": conversation_id,
-            },
-            metadata={
-                "latency_ms": 0,
-                "timestamp": datetime.now(UTC).isoformat(),
-            },
+    except (ServiceUnavailableError, CourseFlowTimeoutError, TimeoutError) as e:
+        logger.error(f"Service unavailable: {e!r}")
+        error_response = ErrorResponse(
+            error=ErrorDetail(type="service_unavailable", message=SERVICE_UNAVAILABLE_MESSAGE)
+        )
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content=error_response.model_dump(),
         )
 
     except HTTPException:
@@ -608,33 +569,12 @@ async def query_endpoint(
 
     except Exception as e:
         logger.exception(f"Unexpected error processing query: {e}")
-        # Return friendly message instead of error for unexpected failures
-        topic = _extract_topic_from_query(query_text)
-        message = f"I cannot answer that question. The provided documents do not contain information about {topic}."
-
-        # Try to save assistant turn, but don't fail if it doesn't work
-        try:
-            assistant_turn = ConversationTurn(
-                conversation_id=conversation_id,
-                role="assistant",
-                content=message,
-                token_count=token_counter.count_tokens(message),
-            )
-            await conversation_repo.add_turn(assistant_turn)
-        except Exception as save_error:
-            logger.warning(f"Could not save assistant turn: {save_error}")
-
-        return QueryResponse(
-            data={
-                "query_id": str(query.id),
-                "answer": message,
-                "sources": [],
-                "conversation_id": conversation_id,
-            },
-            metadata={
-                "latency_ms": 0,
-                "timestamp": datetime.now(UTC).isoformat(),
-            },
+        error_response = ErrorResponse(
+            error=ErrorDetail(type="internal_error", message=INTERNAL_ERROR_MESSAGE)
+        )
+        return JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            content=error_response.model_dump(),
         )
 
 
@@ -791,28 +731,8 @@ async def stream_query_endpoint(
                 if matched_sources:
                     all_sources = matched_sources
 
-            # If the answer indicates insufficient information, clear sources
             full_response = "".join(all_chunks)
-            answer_lower = full_response.lower()
-            negation_phrases = [
-                "cannot answer",
-                "cannot be answered",
-                "cannot provide",
-                "do not contain",
-                "doesn't contain",
-                "no information",
-                "unable to answer",
-                "not available",
-                "not found",
-                "not mentioned",
-                "not provided",
-                "not included",
-                "this question cannot",
-                "this question is not",
-                "answer cannot be found",
-                "insufficient information",
-            ]
-            if any(phrase in answer_lower for phrase in negation_phrases):
+            if answer_indicates_no_information(full_response):
                 all_sources = []
 
             yield SSEEvent.with_sources(
@@ -821,18 +741,15 @@ async def stream_query_endpoint(
             ).to_sse()
 
             token_count = len(full_response.split())
+            # Save before "done" so a quick follow-up question already sees this turn.
+            await StreamingConversationService(conversation_repo).save_streaming_turn(
+                query=streaming_query.query,
+                chunks=all_chunks,
+                conversation_id=conversation_id,
+                token_count=token_count,
+            )
             yield SSEEvent.done(conversation_id=conversation_id, token_count=token_count).to_sse()
             streaming_metrics.success_count += 1
-
-            persistence_service = StreamingConversationService(conversation_repo)
-            asyncio.create_task(
-                persistence_service.save_streaming_turn(
-                    query=streaming_query.query,
-                    chunks=all_chunks,
-                    conversation_id=conversation_id,
-                    token_count=token_count,
-                )
-            )
 
         except NoRelevantDocumentsError:
             streaming_metrics.error_count += 1
@@ -875,21 +792,19 @@ async def stream_query_endpoint(
                 error="stream_timeout",
                 message="Response generation timeout. Maximum streaming duration is 30 seconds.",
             ).to_sse()
-        except ServiceUnavailableError:
+        except ServiceUnavailableError as e:
             streaming_metrics.error_count += 1
-            topic = _extract_topic_from_query(streaming_query.query)
-            message = f"I cannot answer that question. The provided documents do not contain information about {topic}."
+            logger.error(f"Service unavailable during streaming: {e}")
             yield SSEEvent.failure(
                 error="service_unavailable",
-                message=message,
+                message=SERVICE_UNAVAILABLE_MESSAGE,
             ).to_sse()
         except Exception:
             streaming_metrics.error_count += 1
-            topic = _extract_topic_from_query(streaming_query.query)
-            message = f"I cannot answer that question. The provided documents do not contain information about {topic}."
+            logger.exception("Unexpected error while streaming")
             yield SSEEvent.failure(
                 error="internal_error",
-                message=message,
+                message=INTERNAL_ERROR_MESSAGE,
             ).to_sse()
 
     return StreamingResponse(

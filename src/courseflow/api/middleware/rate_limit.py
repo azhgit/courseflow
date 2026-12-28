@@ -23,7 +23,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
     """
     Middleware to enforce IP-based rate limiting.
 
-    Applies to all endpoints except /health.
+    Applies to all endpoints except /health and /livez.
     Enforces configurable requests per hour per IP (via QUOTA_HOURLY_LIMIT).
     Persists state in SQLite for container restart resilience.
     """
@@ -61,8 +61,8 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         Returns:
             Response (429 if rate limited, otherwise pass through)
         """
-        # Skip rate limiting for health check endpoint
-        if request.url.path.endswith("/health"):
+        # Skip rate limiting for health probes
+        if request.url.path.endswith(("/health", "/livez")):
             response_obj = await call_next(request)
             return response_obj if isinstance(response_obj, Response) else Response()
 

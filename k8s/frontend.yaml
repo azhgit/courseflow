@@ -19,6 +19,9 @@ spec:
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 80
+          env:
+            - name: BACKEND_URL
+              value: http://courseflow-backend.courseflow.svc.cluster.local:8000
           resources:
             requests:
               cpu: "50m"

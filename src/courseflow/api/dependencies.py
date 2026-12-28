@@ -261,8 +261,7 @@ def get_conversation_repository() -> "SQLiteConversationRepository":
     except Exception as e:
         raise RuntimeError("ConversationRepository is not initialized") from e
 
-    # Use default database path
-    return SQLiteConversationRepository(db_path="./data/courseflow.db")
+    return SQLiteConversationRepository(db_path=settings.database_path)
 
 
 # =============================================================================

@@ -9,6 +9,9 @@ import logging
 logger = logging.getLogger(__name__)
 
 
+# Folders under docs/ that hold learning content. Only these are ingested and served.
+CONTENT_DIRS = ("biology", "history", "math", "programming", "scraped")
+
 # Documents that should NOT be returned to users
 # These are internal/development documentation
 DEVELOPMENT_DOCS = {
@@ -16,6 +19,9 @@ DEVELOPMENT_DOCS = {
     "deployment/",  # Deployment guides (admin only)
     "changelog.md",  # Changelog (internal)
     "readme.md",  # README (internal)
+    "development.md",  # Developer guide (internal)
+    "quickstart.md",  # Setup guide (internal)
+    "docs/review-",  # Code review reports (internal)
 }
 
 

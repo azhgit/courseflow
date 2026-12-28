@@ -43,7 +43,7 @@ export function extractKeywords(query, maxKeywords = 5) {
 
   for (const word of words) {
     // Remove punctuation from edges
-    const cleanWord = word.replace(/^[.,!?;:"'\[\]]+|[.,!?;:"'\[\]]+$/g, '');
+    const cleanWord = word.replace(/^[.,!?;:"'[\]]+|[.,!?;:"'[\]]+$/g, '');
 
     // Apply filters
     if (

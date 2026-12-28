@@ -138,7 +138,7 @@ class GeminiLLMClient(LLMPort):
 
         try:
             # Call Gemini streaming API
-            response = self._stream_with_retry(prompt)
+            response = self._stream_chunks(prompt)
 
             # Iterate through chunks
             token_count = 0
@@ -269,17 +269,14 @@ Answer (be concise and factual, citing specific information from the documents):
                 logger.error(f"Unexpected Gemini API error: {e}")
                 raise ServiceUnavailableError(message=f"Failed to generate answer: {str(e)}") from e
 
-    @retry(
-        stop=stop_after_attempt(3),
-        wait=wait_exponential(multiplier=1, min=1, max=10),
-        retry=retry_if_exception_type((asyncio.TimeoutError, ConnectionError)),
-        reraise=True,
-    )
-    async def _stream_with_retry(
+    async def _stream_chunks(
         self,
         prompt: str,
     ) -> AsyncGenerator[types.GenerateContentResponse, None]:
-        """Stream content with exponential backoff retry.
+        """Stream content using the async Gemini client.
+
+        The deadline covers the whole stream, including the wait for each chunk, so a
+        stalled connection cannot hold the request open.
 
         Args:
             prompt: Formatted prompt text
@@ -290,35 +287,26 @@ Answer (be concise and factual, citing specific information from the documents):
         Raises:
             QuotaExceededError: When rate limit is exceeded
             ServiceUnavailableError: When service is unavailable
-            asyncio.TimeoutError: When request times out
+            TimeoutError: When the stream exceeds timeout_seconds
         """
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + self.timeout_seconds
+
         try:
-            start_time = time.time()
-
-            # Call streaming API
-            loop = asyncio.get_running_loop()
-
-            # Run synchronous streaming API in executor
-            response_iter = await asyncio.wait_for(
-                loop.run_in_executor(
-                    None,
-                    functools.partial(
-                        self.client.models.generate_content_stream,
-                        model=self.model_name,
-                        contents=prompt,
-                    ),
+            stream = await asyncio.wait_for(
+                self.client.aio.models.generate_content_stream(
+                    model=self.model_name,
+                    contents=prompt,
                 ),
                 timeout=self.timeout_seconds,
             )
-
-            logger.debug("Started streaming response")
-
-            # Yield chunks from iterator
-            for response_chunk in response_iter:
-                elapsed_ms = int((time.time() - start_time) * 1000)
-                if elapsed_ms > self.timeout_seconds * 1000:
-                    raise TimeoutError(f"Streaming exceeded {self.timeout_seconds}s timeout")
-                yield response_chunk
+            chunks = aiter(stream)
+            while True:
+                try:
+                    chunk = await asyncio.wait_for(anext(chunks), timeout=deadline - loop.time())
+                except StopAsyncIteration:
+                    return
+                yield chunk
 
         except TimeoutError:
             logger.warning(f"LLM streaming timed out after {self.timeout_seconds}s")

@@ -11,6 +11,7 @@ import re
 import sys
 from pathlib import Path
 
+from courseflow.application.document_filters import CONTENT_DIRS
 from courseflow.config import settings
 from courseflow.domain.models import Document, DocumentMetadata
 from courseflow.infrastructure.embeddings.gemini import GeminiEmbeddingClient
@@ -85,9 +86,9 @@ async def ingest_documents(docs_dir: str = "./docs") -> None:
         model=settings.GEMINI_EMBEDDING_MODEL
     )
     
-    # Find all markdown files
+    # Find all markdown files in the content folders
     docs_path = Path(docs_dir)
-    md_files = list(docs_path.rglob("*.md"))
+    md_files = [f for folder in CONTENT_DIRS for f in sorted((docs_path / folder).rglob("*.md"))]
     
     print(f"Found {len(md_files)} markdown files")
     print("-" * 60)

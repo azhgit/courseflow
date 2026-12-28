@@ -17,6 +17,12 @@ router = APIRouter()
 _START_TIME = perf_counter()
 
 
+@router.get("/livez")
+async def liveness() -> dict[str, str]:
+    """Report that the process responds. Use this for liveness probes."""
+    return {"status": "ok"}
+
+
 @router.get("/health", response_model=dict[str, Any])
 async def health_check(
     request: Request,
@@ -65,8 +71,8 @@ async def health_check(
     cutoff = now - timedelta(seconds=rate_limiter.window_seconds)
     requests_last_minute = sum(1 for ts in rate_limiter.request_timestamps if ts >= cutoff)
     if requests_last_minute >= rate_limiter.max_requests_per_minute:
-        status_name = "degraded"
-        components["gemini_api"] = {"status": "error", "message": "Quota exceeded"}
+        # Not a health problem: failing the probe here would restart the server under load.
+        components["gemini_api"] = {"status": "rate_limited", "message": "Quota exceeded"}
     else:
         components["gemini_api"] = {
             "status": "ok",

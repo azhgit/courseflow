@@ -18,6 +18,9 @@ from courseflow.application.quota_service import QuotaService
 from courseflow.config import settings
 from courseflow.infrastructure.quota.sqlite_quota import SQLiteQuotaStore
 
+logging.basicConfig(
+    level=settings.LOG_LEVEL.upper(), format="%(asctime)s %(levelname)s %(name)s: %(message)s"
+)
 logger = logging.getLogger(__name__)
 
 

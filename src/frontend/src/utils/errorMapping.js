@@ -4,17 +4,12 @@
 
 export function mapHttpErrorToErrorState(status, body) {
   if (status === 429) {
-    // Distinguish between hourly and daily quota limits
-    if (body?.error === 'daily_quota_exhausted') {
-      return {
-        type: 'daily_quota',
-        message: 'Daily demo limit reached. Resets at midnight.',
-      };
-    }
+    const retryAfter = body?.error?.retry_after_seconds ?? 3600;
+    const minutes = Math.max(1, Math.ceil(retryAfter / 60));
     return {
       type: 'ip_limit',
-      message: 'Demo limit reached. Try again in 1 hour.',
-      retry_after: 3600,
+      message: `Demo limit reached. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`,
+      retry_after: retryAfter,
     };
   }
 
@@ -46,6 +41,13 @@ export function mapSSEErrorToErrorState(errorType, message, errorSource = null) 
     return {
       type: 'no_documents',
       message: message || 'No content found for this query. Try rephrasing your question.',
+    };
+  }
+
+  if (errorType === 'daily_quota_exceeded') {
+    return {
+      type: 'daily_quota',
+      message: 'Daily demo limit reached. Resets at midnight UTC.',
     };
   }
 

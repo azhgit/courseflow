@@ -1,0 +1,5 @@
+# Never upload local databases (conversation history) or internal reports
+data/*.db
+data/backups
+docs/review-*
+specs

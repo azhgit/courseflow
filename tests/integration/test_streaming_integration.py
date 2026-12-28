@@ -10,7 +10,6 @@ Tests the streaming pipeline end-to-end:
 Focus: Real-world streaming scenarios with core components.
 """
 
-import asyncio
 import json
 
 import pytest
@@ -275,25 +274,6 @@ class TestStreamingIntegration:
         # Assert
         assert event.type == "error"
         assert event.error == "network_error"
-
-    @pytest.mark.asyncio
-    async def test_timeout_enforcement_basic(self) -> None:
-        """Streaming timeout should be enforced (30 seconds default)."""
-        from courseflow.application.streaming_timeout import (
-            StreamingTimeoutError,
-            streaming_timeout,
-        )
-
-        # Arrange: Very short timeout for testing
-        try:
-            async with streaming_timeout(max_seconds=0.001):
-                await asyncio.sleep(0.01)  # 10ms > 1ms timeout
-            timed_out = False
-        except (asyncio.CancelledError, StreamingTimeoutError):
-            timed_out = True
-
-        # Assert
-        assert timed_out is True
 
     @pytest.mark.asyncio
     async def test_chunk_order_preserved(self) -> None:

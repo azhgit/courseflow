@@ -27,7 +27,7 @@ function extractRetrySeconds(err) {
         }
       }
     }
-  } catch (e) {
+  } catch {
     return null;
   }
   return null;
@@ -40,31 +40,24 @@ export function ErrorAlert({ error = {}, onDismiss, onRetry }) {
   const [remaining, setRemaining] = useState(retrySeconds ?? null);
 
   useEffect(() => {
-    setRemaining(retrySeconds ?? null);
-  }, [retrySeconds]);
-
-  useEffect(() => {
     if (remaining == null || remaining <= 0) return undefined;
     const id = setInterval(() => setRemaining((r) => (r ? r - 1 : r)), 1000);
     return () => clearInterval(id);
   }, [remaining]);
 
   const rawMessage = error?.error?.message || error?.message || '';
-  console.log('ErrorAlert - error object:', error);
-  console.log('ErrorAlert - rawMessage:', rawMessage);
   const quotaLike = /quota|RESOURCE_EXHAUSTED|quota exceeded|rate limit/i.test(rawMessage);
   const source = error?.source || error?.error?.details?.source;
   const sourceLabel = source === 'local_guard' ? 'Local guard' : source === 'gemini' ? 'Gemini' : null;
   const friendly = quotaLike
     ? `${sourceLabel ? `${sourceLabel} ` : ''}quota/rate limit reached. Please wait and retry.`
     : rawMessage || 'Something went wrong. Please try again.';
-  console.log('ErrorAlert - friendly:', friendly);
 
   const copyDetails = async () => {
     const txt = JSON.stringify(error, null, 2);
     try {
       await navigator.clipboard.writeText(txt);
-    } catch (e) {
+    } catch {
       const ta = document.createElement('textarea');
       ta.value = txt;
       document.body.appendChild(ta);

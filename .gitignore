@@ -70,3 +70,6 @@ docs/_build/
 # Distribution
 *.tar.gz
 *.whl
+
+# Backup files
+*.bak
