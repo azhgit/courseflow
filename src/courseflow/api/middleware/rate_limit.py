@@ -1,5 +1,5 @@
 """
-Rate limit middleware for Zeabur deployment.
+Per-IP hourly rate limit middleware.
 
 Enforces configurable requests per hour per IP address to protect Gemini API quota.
 Uses SQLite persistence to survive container restarts.

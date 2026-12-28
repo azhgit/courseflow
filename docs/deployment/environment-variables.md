@@ -70,33 +70,29 @@ kubectl -n courseflow patch secret courseflow-secrets -p "{\"stringData\":{\"ADM
 | `EVAL_KEYWORD_MATCH_THRESHOLD` | Keyword match threshold | `0.80` | 80% keyword coverage required |
 | `EVAL_LATENCY_P95_THRESHOLD_MS` | P95 latency threshold (ms) | `10000` | 10 seconds max for 95th percentile |
 
-### Zeabur-Specific Variables
+### Container Variables
 
-| Variable | Description | Example | Notes |
+| Variable | Description | Default | Notes |
 |----------|-------------|---------|-------|
-| `PORT` | Port to bind server | `8000` | **Automatically set by Zeabur** - do not override |
+| `PORT` | Port to bind server | `8000` | On Railway, set it explicitly: the frontend reaches the backend at this port |
 
 ## Frontend Environment Variables
 
-### Required Variables
+### Build time
 
-| Variable | Description | Example | Notes |
+| Variable | Description | Default | Notes |
 |----------|-------------|---------|-------|
-| `VITE_API_BASE_URL` | Backend API base URL | `https://courseflow-backend.zeabur.app` | **Must be set for production builds** |
+| `VITE_API_BASE_URL` | Backend base URL | empty in production, `http://localhost:8000` in development | Empty means same origin: nginx forwards `/api/` to the backend. Set it only if the browser must call the backend directly |
 
-### Development vs Production
+Vite variables end up in public JavaScript. Never put a secret in one.
 
-**Development (`.env`):**
-```env
-VITE_API_BASE_URL=http://localhost:8000
-```
+### Run time (nginx container)
 
-**Production (`.env.production` or Zeabur dashboard):**
-```env
-VITE_API_BASE_URL=https://courseflow-backend-xxx.zeabur.app
-```
-
-**Important:** Frontend environment variables must be prefixed with `VITE_` to be accessible in the browser.
+| Variable | Description | Default | Notes |
+|----------|-------------|---------|-------|
+| `PORT` | Port nginx listens on | `80` | |
+| `BACKEND_URL` | Where nginx forwards `/api/` | `http://courseflow-backend:8000` | No trailing slash |
+| `CLIENT_IP_SOURCE` | nginx variable that holds the real client IP | `$remote_addr` | On Railway: `$http_x_real_ip` |
 
 ## Configuration Hierarchy
 
@@ -108,10 +104,9 @@ VITE_API_BASE_URL=https://courseflow-backend-xxx.zeabur.app
 
 ### Frontend
 
-1. **Zeabur dashboard environment variables** (production)
+1. Environment variables set when `npm run build` runs
 2. `.env.production` file (production builds)
 3. `.env` file (development)
-4. Default: `http://localhost:8000` (hardcoded fallback)
 
 ## Setting Environment Variables
 
@@ -133,29 +128,14 @@ VITE_API_BASE_URL=https://courseflow-backend-xxx.zeabur.app
    VITE_API_BASE_URL=http://localhost:8000
    ```
 
-### Zeabur Production
+### Railway Production
 
-**Backend:**
-1. Go to Zeabur dashboard
-2. Select `courseflow-backend` service
-3. Go to "Environment Variables" tab
-4. Click "Add Variable"
-5. Enter `GEMINI_API_KEY` and your actual key
-6. Add any other overrides (CORS_ORIGINS, etc.)
-7. Click "Redeploy" to apply changes
-
-**Frontend:**
-1. Go to Zeabur dashboard
-2. Select `courseflow-frontend` service
-3. Go to "Environment Variables" tab
-4. Click "Add Variable"
-5. Enter `VITE_API_BASE_URL` and your backend URL
-6. Click "Redeploy" to apply changes
+See [railway-setup.md](railway-setup.md).
 
 ## Security Best Practices
 
 ### ✅ DO:
-- Store `GEMINI_API_KEY` only in Zeabur dashboard (never commit to Git)
+- Store `GEMINI_API_KEY` only in the hosting platform (never commit to Git)
 - Use separate API keys for dev/staging/production
 - Rotate API keys periodically
 - Set restrictive CORS_ORIGINS in production
@@ -182,16 +162,6 @@ GEMINI_API_KEY
 
 **Solution:** Set the missing environment variable.
 
-### Frontend Validation
-
-Frontend will use fallback defaults if variables are missing:
-
-```javascript
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
-```
-
-If you see connection errors to `http://localhost:8000` in production, you forgot to set `VITE_API_BASE_URL`.
-
 ## Troubleshooting
 
 ### "Field required" Error (Backend)
@@ -199,7 +169,7 @@ If you see connection errors to `http://localhost:8000` in production, you forgo
 **Problem:** Backend crashes with `ValidationError: GEMINI_API_KEY Field required`
 
 **Solution:**
-1. Verify `GEMINI_API_KEY` is set in Zeabur dashboard
+1. Verify `GEMINI_API_KEY` is set on the backend service
 2. Check for typos in variable name (case-sensitive)
 3. Redeploy service after setting variable
 
@@ -209,7 +179,7 @@ If you see connection errors to `http://localhost:8000` in production, you forgo
 
 **Solution:**
 1. Verify `CORS_ORIGINS` includes frontend URL
-2. Format: comma-separated, no spaces: `https://frontend.zeabur.app,http://localhost:5173`
+2. Format: comma-separated, no spaces: `https://frontend.example.com,http://localhost:5173`
 3. Redeploy backend after updating CORS_ORIGINS
 
 ### Frontend Connects to Localhost (Production)
@@ -217,16 +187,15 @@ If you see connection errors to `http://localhost:8000` in production, you forgo
 **Problem:** Deployed frontend tries to connect to `http://localhost:8000`
 
 **Solution:**
-1. Verify `VITE_API_BASE_URL` is set in Zeabur frontend service
-2. Check for typos in variable name (must start with `VITE_`)
-3. Rebuild frontend after setting variable
+1. Verify `.env.production` was part of the build and `VITE_API_BASE_URL` is empty there
+2. Rebuild the frontend
 
 ### Rate Limit Not Working
 
 **Problem:** Users can make unlimited requests
 
 **Solution:**
-1. Verify `QUOTA_HOURLY_LIMIT` is set (default: 20)
+1. Verify `QUOTA_HOURLY_LIMIT` is set (default: 100) and `LOCAL_UNLIMITED` is `false`
 2. Check backend logs for middleware errors
 3. Verify SQLite database is writable (check file permissions)
 
@@ -237,12 +206,12 @@ If you see connection errors to `http://localhost:8000` in production, you forgo
 **Backend:**
 ```env
 GEMINI_API_KEY=AIzaSy...  # Required
-CORS_ORIGINS=https://courseflow.zeabur.app  # Your frontend URL
+CORS_ORIGINS=https://courseflow.example.com  # Your frontend URL
 ```
 
 **Frontend:**
 ```env
-VITE_API_BASE_URL=https://courseflow-backend.zeabur.app  # Your backend URL
+BACKEND_URL=http://backend:8000  # Address of the backend, as seen from nginx
 ```
 
 ### Development Setup
@@ -275,6 +244,5 @@ EVAL_GOLDEN_DATASET_PATH=./tests/fixtures/golden_dataset.json
 
 ## References
 
-- [Zeabur Environment Variables Guide](https://zeabur.com/docs/environment-variables)
 - [Vite Environment Variables](https://vitejs.dev/guide/env-and-mode.html)
 - [Pydantic Settings](https://docs.pydantic.dev/latest/concepts/pydantic_settings/)

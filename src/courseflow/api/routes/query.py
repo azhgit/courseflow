@@ -2,7 +2,6 @@
 
 import logging
 import math
-import re
 import statistics
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime
@@ -107,21 +106,6 @@ def _normalize_source_path(source: str) -> str | None:
             return f"docs/{md_matches[0].relative_to(docs_root).as_posix()}"
 
     return None
-
-
-def _extract_query_terms(query_text: str) -> set[str]:
-    terms = {
-        token
-        for token in re.findall(r"[a-zA-Z0-9]+", query_text.lower())
-        if len(token) >= 4 and token not in _QUERY_STOP_WORDS
-    }
-    return terms
-
-
-def _source_matches_query(source_path: str, query_terms: set[str]) -> bool:
-    stem = Path(source_path).stem.lower()
-    source_tokens = set(re.split(r"[_\-\s]+", stem))
-    return bool(source_tokens & query_terms)
 
 
 def _extract_topic_from_query(query_text: str) -> str:
@@ -383,17 +367,6 @@ async def query_endpoint(
             )
             for src, normalized_source in unique_answer_sources
         ]
-
-        # Prefer sources whose filename tokens match query terms; fallback to full set if none match.
-        query_terms = _extract_query_terms(query_text)
-        if query_terms and sources:
-            matched_sources = [
-                source_info
-                for source_info in sources
-                if _source_matches_query(source_info.source, query_terms)
-            ]
-            if matched_sources:
-                sources = matched_sources
 
         if answer_indicates_no_information(answer.answer_text):
             sources = []
@@ -722,14 +695,6 @@ async def stream_query_endpoint(
 
             if conversation_id is None:
                 conversation_id = str((await conversation_repo.create_conversation()).id)
-
-            query_terms = _extract_query_terms(query_text)
-            if query_terms and all_sources:
-                matched_sources = [
-                    source for source in all_sources if _source_matches_query(source, query_terms)
-                ]
-                if matched_sources:
-                    all_sources = matched_sources
 
             full_response = "".join(all_chunks)
             if answer_indicates_no_information(full_response):

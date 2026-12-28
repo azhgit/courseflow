@@ -16,10 +16,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - The global daily budget is now enforced. It was never wired into the running app.
 - The per-IP limit now works on a new database. The `rate_limits` table was never created.
+- Streaming no longer blocks the event loop while waiting for Gemini.
+- Outages return 503 or 500. They used to look like "the documents do not contain information".
+- `/health` stays 200 when the per-minute Gemini limit is reached. Use the new `/api/v1/livez` for liveness probes.
+- `TOP_K_RESULTS`, `SIMILARITY_THRESHOLD` below 0.5 and `DATABASE_URL` for conversations now take effect.
+- Answers cite every document they were based on, most relevant first. A filename match used to hide the real source.
+- `GET /api/v1/subjects` no longer fails with a validation error.
+- `GET /api/v1/source` and `scripts/ingest_docs.py` use only the course content folders under `docs/`.
+- New Chat aborts a running answer. Rate-limit errors are no longer shown as "Connection lost".
+
+### Changed
+
+- CourseFlow deploys to Railway. nginx in the frontend container forwards `/api/`, so the backend needs no public address.
+- CI runs the frontend lint, tests and build.
 
 ### Removed
 
 - `QuotaMiddleware`, which was never active and duplicated the per-IP limit.
+- Zeabur configuration.
 
 ## [1.0.0] - 2026-02-25
 

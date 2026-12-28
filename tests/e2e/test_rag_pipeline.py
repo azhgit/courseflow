@@ -3,6 +3,7 @@
 import os
 import shutil
 import tempfile
+import zlib
 
 import pytest
 
@@ -192,7 +193,7 @@ class TestRAGPipelineE2E:
         # Mock embedding client
         class MockEmbeddingClient:
             async def generate_embedding(self, text: str) -> list[float]:
-                hash_val = hash(text)
+                hash_val = zlib.crc32(text.encode()) | 1  # stable across runs, never 0 mod 100
                 return [(hash_val * i) % 100 / 100.0 for i in range(768)]
 
         # Mock LLM client
@@ -260,7 +261,7 @@ class TestRAGPipelineE2E:
         # Mock components
         class MockEmbeddingClient:
             async def generate_embedding(self, text: str) -> list[float]:
-                hash_val = hash(text)
+                hash_val = zlib.crc32(text.encode()) | 1  # stable across runs, never 0 mod 100
                 return [(hash_val * i) % 100 / 100.0 for i in range(768)]
 
         class MockLLMClient:
@@ -335,7 +336,7 @@ class TestRAGPipelineE2E:
                 # Return very different embedding for irrelevant query
                 if "quantum" in text.lower():
                     return [-0.01] * 768
-                hash_val = hash(text)
+                hash_val = zlib.crc32(text.encode()) | 1  # stable across runs, never 0 mod 100
                 return [(hash_val * i) % 100 / 100.0 for i in range(768)]
 
         # Setup

@@ -1,5 +1,7 @@
 # 008 - Zeabur Deployment
 
+> **Historical.** CourseFlow now runs on Railway. See [railway-setup.md](../deployment/railway-setup.md).
+
 ## Summary
 This feature makes CourseFlow publicly accessible via Zeabur and supports automatic redeploy on Git push.
 

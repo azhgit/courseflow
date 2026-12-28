@@ -25,7 +25,7 @@
 | 005 | Production Polish | ✅ Complete | [Docs](docs/features/005-production-polish.md) |
 | 006 | Demo Protection | ✅ Complete | [Docs](docs/features/006-demo-protection.md) |
 | 007 | React Frontend | ✅ Complete | [Docs](docs/features/007-react-frontend-mvp.md) |
-| 008 | Zeabur Deployment | ✅ Complete | [Docs](docs/features/008-zeabur-deployment.md) |
+| 008 | Zeabur Deployment | Replaced by [Railway](docs/deployment/railway-setup.md) | [Docs](docs/features/008-zeabur-deployment.md) |
 | 009 | Wikipedia Scraper | ✅ Complete | [Docs](docs/features/009-web-scraping.md) |
 
 ## 📖 Overview
@@ -52,7 +52,7 @@ CourseFlow is a **Retrieval-Augmented Generation (RAG)** system that helps stude
 
 1. **Clone the repository**
    ```bash
-   git clone https://github.com/yourusername/courseflow.git
+   git clone https://github.com/azhgit/courseflow.git
    cd courseflow
    ```
 
@@ -288,7 +288,7 @@ src/courseflow/
 ### Tech Stack
 
 - **API Framework**: FastAPI (async/await native)
-- **LLM Provider**: Google Gemini 1.5 Flash (free tier)
+- **LLM Provider**: Google Gemini 2.5 Flash-Lite (free tier)
 - **Vector Database**: ChromaDB (local, persistent)
 - **Database**: SQLite with aiosqlite
 - **Testing**: pytest + pytest-asyncio + pytest-cov

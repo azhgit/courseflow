@@ -157,7 +157,7 @@ def create_app() -> FastAPI:
             },
         )
 
-    # Rate limit middleware (Feature 008: Zeabur deployment)
+    # Rate limit middleware (Feature 008)
     try:
         from courseflow.api.middleware.rate_limit import RateLimitMiddleware
 
