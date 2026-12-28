@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - `QuotaMiddleware`, which was never active and duplicated the per-IP limit.
 - Zeabur configuration.
+- `data/courseflow.db` is no longer tracked by git. The app creates an empty database on first start.
 
 ## [1.0.0] - 2026-02-25
 
