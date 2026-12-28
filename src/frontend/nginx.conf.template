@@ -1,0 +1,31 @@
+server {
+    listen ${PORT};
+    listen [::]:${PORT};
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # Look the backend up again regularly. Its address changes on every redeploy.
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;
+
+    # The backend accepts uploads up to 10 MB.
+    client_max_body_size 11m;
+
+    location /api/ {
+        set $backend "${BACKEND_URL}";
+        proxy_pass $backend;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        # Replace, do not append: the backend trusts exactly this one value for rate limiting.
+        proxy_set_header X-Forwarded-For ${CLIENT_IP_SOURCE};
+
+        # Required for the SSE streaming endpoint (/api/v1/query/stream):
+        # buffering/caching would hold chunks until the response ends.
+        proxy_buffering off;
+        proxy_cache off;
+    }
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}

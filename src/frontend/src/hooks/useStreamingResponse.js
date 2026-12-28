@@ -61,6 +61,7 @@ export function useStreamingResponse() {
         }
       }
     } catch (error) {
+      if (error.name === 'AbortError') throw error;
       setStreamError({ type: 'network_error', message: 'Connection lost' });
       onError?.(error);
     } finally {

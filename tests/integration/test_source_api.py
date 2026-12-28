@@ -112,9 +112,24 @@ def test_response_structure(client, temp_docs_dir):
 
 def test_file_size_limit(client, temp_docs_dir):
     """Test rejection of files exceeding size limit."""
-    large_file = temp_docs_dir.parent / "docs" / "large.md"
+    large_file = temp_docs_dir.parent / "docs" / "biology" / "large.md"
     # Create a file larger than 2MB
     large_file.write_text("x" * (3 * 1024 * 1024))
 
-    response = client.get("/api/v1/source/large.md")
+    response = client.get("/api/v1/source/biology/large.md")
     assert response.status_code == 413
+
+
+@pytest.mark.parametrize(
+    "path", ["CHANGELOG.md", "review-2026-01-01.md", "deployment/setup.md", "docs/features/001.md"]
+)
+def test_internal_documents_are_not_served(client, temp_docs_dir, path):
+    """Internal docs exist on disk but look exactly like missing files."""
+    file = temp_docs_dir / path.removeprefix("docs/")
+    file.parent.mkdir(exist_ok=True)
+    file.write_text("# Internal")
+
+    response = client.get(f"/api/v1/source/{path}")
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Source file not found"

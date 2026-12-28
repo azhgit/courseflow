@@ -100,6 +100,27 @@ class SQLiteRateLimitRepository(RateLimitRepository):
         """
         self.db_path = db_path
 
+    async def initialize(self) -> None:
+        """Create the rate_limits table if it does not exist (same schema as migration 008)."""
+        async with aiosqlite.connect(self.db_path) as db:
+            await db.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS rate_limits (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ip_address TEXT NOT NULL,
+                    request_count INTEGER DEFAULT 0,
+                    window_start TIMESTAMP NOT NULL,
+                    last_request TIMESTAMP NOT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE INDEX IF NOT EXISTS idx_rate_limits_ip ON rate_limits(ip_address);
+                CREATE INDEX IF NOT EXISTS idx_rate_limits_window ON rate_limits(window_start);
+                CREATE INDEX IF NOT EXISTS idx_rate_limits_last_request
+                    ON rate_limits(last_request);
+                """
+            )
+            await db.commit()
+
     async def get_by_ip(self, ip_address: str) -> RateLimitEntry | None:
         """Retrieve rate limit entry for an IP address."""
         async with aiosqlite.connect(self.db_path) as db:

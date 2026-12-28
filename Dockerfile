@@ -1,52 +1,28 @@
-# Multi-stage build for CourseFlow Backend
-FROM python:3.11-slim as builder
-
-# Set working directory
-WORKDIR /app
-
-# Install system dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    && rm -rf /var/lib/apt/lists/*
-
-# Copy project configuration and install Python dependencies
-COPY pyproject.toml .
-COPY src ./src
-RUN pip install --no-cache-dir --user -e .
-
-# Final stage
+# CourseFlow backend
 FROM python:3.11-slim
 
-# Set working directory
 WORKDIR /app
 
-# Install runtime dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    sqlite3 \
-    && rm -rf /var/lib/apt/lists/*
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app/src \
+    NLTK_DATA=/usr/share/nltk_data \
+    PORT=8000
 
-# Copy Python dependencies from builder
-COPY --from=builder /root/.local /root/.local
+# Dependencies first, so code changes do not reinstall them.
+# constraints.txt pins the versions the tests ran against.
+COPY pyproject.toml constraints.txt ./
+RUN mkdir -p src/courseflow && touch src/courseflow/__init__.py \
+    && pip install --no-cache-dir -c constraints.txt . \
+    && pip uninstall -y courseflow \
+    && python -m nltk.downloader -d "$NLTK_DATA" punkt punkt_tab
 
-# Make sure scripts in .local are usable
-ENV PATH=/root/.local/bin:$PATH
-
-# Copy application code
 COPY . .
+# See scripts/start.sh
+RUN mkdir -p seed && mv data/chroma seed/chroma
 
-# Create data directory for SQLite and ChromaDB
-RUN mkdir -p /app/data/chroma
-
-# Set Python path
-ENV PYTHONPATH=/app/src
-
-# Expose port (Zeabur will set PORT env var)
-ENV PORT=8000
 EXPOSE ${PORT}
 
-# Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:${PORT}/api/v1/health')"
+    CMD python -c "import os, urllib.request; urllib.request.urlopen(f'http://localhost:{os.environ[\"PORT\"]}/api/v1/livez')"
 
-# Start app with Zeabur bootstrap script
-CMD ["bash", "scripts/zeabur-start.sh"]
+CMD ["bash", "scripts/start.sh"]

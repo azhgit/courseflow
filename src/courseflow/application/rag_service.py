@@ -101,6 +101,7 @@ class RAGService:
         search_results = await self.vector_store.search(
             query_embedding=query_embedding,
             k=max(self.top_k * 2, 6),  # Fetch more candidates to account for filtering
+            threshold=0.0,  # Threshold is applied below, so the best score can be logged
             subject=subject,
         )
         search_time_ms = int((time.time() - search_start) * 1000)
@@ -254,6 +255,7 @@ class RAGService:
         search_results = await self.vector_store.search(
             query_embedding=query_embedding,
             k=max(self.top_k * 2, 6),  # Fetch more candidates to account for filtering
+            threshold=0.0,  # Threshold is applied below, so the best score can be logged
             subject=subject,
         )
         search_time_ms = int((time.time() - search_start) * 1000)
@@ -371,7 +373,7 @@ class RAGService:
             search_results: Raw results from vector search
 
         Returns:
-            List of results with similarity >= threshold
+            At most top_k results with similarity >= threshold, best first
         """
         filtered = [
             result
@@ -379,4 +381,4 @@ class RAGService:
             if result.similarity_score >= self.similarity_threshold
         ]
 
-        return filtered
+        return filtered[: self.top_k]

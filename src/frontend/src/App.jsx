@@ -9,7 +9,7 @@ import { useStreamingResponse } from './hooks/useStreamingResponse.js';
 import { postQuery, getExampleQuestions } from './api/query.js';
 import { loadSession, saveSession, clearSession } from './utils/storage.js';
 import { generateUUIDv4 } from './utils/uuid.js';
-import { mapSSEErrorToErrorState } from './utils/errorMapping.js';
+import { mapHttpErrorToErrorState, mapSSEErrorToErrorState } from './utils/errorMapping.js';
 import './index.css';
 
 function App() {
@@ -66,6 +66,8 @@ function App() {
   }, [error, setError]);
 
   const handleNewChat = () => {
+    abortControllerRef.current?.abort();
+    setIsLoading(false);
     resetChatState();
     clearSession();
   };
@@ -114,11 +116,12 @@ function App() {
     let assistantContent = '';
     let assistantSources = [];
 
-    try {
-      if (abortControllerRef.current) abortControllerRef.current.abort();
-      abortControllerRef.current = new AbortController();
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
 
-      const response = await postQuery(question, conversationId);
+    try {
+      const response = await postQuery(question, conversationId, controller.signal);
 
       await parseSSEStream(
         response,
@@ -180,13 +183,11 @@ function App() {
           });
         },
         (errorEvent) => {
-          console.log('SSE Error Event:', errorEvent);
           const mappedError = mapSSEErrorToErrorState(
             errorEvent.error,
             errorEvent.message,
             errorEvent.error_source
           );
-          console.log('Mapped Error:', mappedError);
           setError(mappedError);
           
           // Update assistant message with error status and empty sources
@@ -207,12 +208,7 @@ function App() {
             const msg = updated.find((m) => m.id === assistantMessageId);
             if (msg) {
               msg.status = 'complete';
-              // If the answer contains "I cannot answer", don't show sources
-              if (msg.content.includes('I cannot answer')) {
-                msg.sources = [];
-              } else {
-                msg.sources = assistantSources;
-              }
+              msg.sources = assistantSources;
             }
             return updated;
           });
@@ -225,12 +221,9 @@ function App() {
         }
       );
     } catch (err) {
-      if (err.name !== 'AbortError') {
-        setError({
-          type: 'network_error',
-          message: 'Connection lost. Please check your network and try again.',
-        });
-      }
+      // An aborted request was replaced or cleared, so it must not touch the current state.
+      if (err.name === 'AbortError') return;
+      setError(mapHttpErrorToErrorState(err.status, err.body));
       setIsLoading(false);
     }
   };
@@ -253,12 +246,12 @@ function App() {
             onDismiss={() => setError(null)}
             onRetry={() => {
               setError(null);
-              // Find the last in-progress assistant message and the user question before it
+              // Find the last unfinished assistant message and the user question before it
               let userQuestion = null;
               let assistantId = null;
               for (let i = messages.length - 1; i >= 0; i--) {
                 const m = messages[i];
-                if (!assistantId && m?.role === 'assistant' && m?.status === 'in-progress') {
+                if (!assistantId && m?.role === 'assistant' && m?.status !== 'complete') {
                   assistantId = m.id;
                 }
                 if (m?.role === 'user' && m?.content && m.content.trim()) {

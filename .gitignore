@@ -51,11 +51,9 @@ htmlcov/
 data/*
 !data/chroma/
 !data/chroma/**
-!data/courseflow.db
 data/evaluations.db
 *.db
 *.db-journal
-!data/courseflow.db
 
 # Logs
 *.log
@@ -70,3 +68,6 @@ docs/_build/
 # Distribution
 *.tar.gz
 *.whl
+
+# Backup files
+*.bak

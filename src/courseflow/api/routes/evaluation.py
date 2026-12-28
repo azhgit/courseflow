@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from courseflow.api.dependencies import get_evaluation_service
+from courseflow.api.security import require_admin_key
 from courseflow.application.evaluation_service import EvaluationService
 from courseflow.domain.exceptions import EvaluationInProgressException
 
@@ -86,6 +87,7 @@ class EvaluationListResponse(BaseModel):
 
 @router.post(
     "/run",
+    dependencies=[Depends(require_admin_key)],
     response_model=EvaluationRunResponse,
     status_code=202,
     summary="Trigger evaluation run",
@@ -154,6 +156,7 @@ async def trigger_evaluation(
 
 @router.post(
     "/run/local",
+    dependencies=[Depends(require_admin_key)],
     response_model=EvaluationRunResponse,
     status_code=200,
     summary="Run local-only evaluation (no external API calls)",

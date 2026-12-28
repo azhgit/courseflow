@@ -1,3 +1,5 @@
+> **Historical.** This guide is for the former Zeabur deployment. For the current one, see [railway-setup.md](railway-setup.md).
+
 # Zeabur Deployment Troubleshooting Guide
 
 ## Common Issues and Solutions

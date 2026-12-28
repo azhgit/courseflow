@@ -4,6 +4,9 @@ This module provides vector similarity search using ChromaDB with persistent loc
 Uses cosine similarity and HNSW indexing for efficient retrieval.
 """
 
+from collections.abc import Mapping
+from typing import Any
+
 import chromadb
 from chromadb.config import Settings as ChromaSettings
 
@@ -11,6 +14,18 @@ from courseflow.config import settings
 from courseflow.domain.exceptions import ServiceUnavailableError
 from courseflow.domain.models import Document, DocumentMetadata, SearchResult
 from courseflow.domain.ports import VectorStorePort
+
+
+def _document_source(metadata: Mapping[str, Any]) -> str:
+    """Return the docs path of a chunk.
+
+    Chunks from early scraper runs have only `article_title`, so their path is rebuilt from it.
+    """
+    source = metadata.get("source")
+    if source:
+        return str(source)
+    title = metadata.get("article_title")
+    return f"docs/scraped/{str(title).replace(' ', '_')}.md" if title else ""
 
 
 class ChromaAdapter(VectorStorePort):
@@ -130,7 +145,7 @@ class ChromaAdapter(VectorStorePort):
 
                 # Create Document object
                 doc_metadata = DocumentMetadata(
-                    source=metadata.get("source", ""),
+                    source=_document_source(metadata),
                     subject=metadata.get("subject", ""),
                     topic=metadata.get("topic"),
                     chunk_index=int(metadata.get("chunk_index", 0)),

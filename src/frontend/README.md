@@ -129,7 +129,8 @@ VITE_API_BASE_URL=http://localhost:8000
 
 **Production (.env.production)**
 ```
-VITE_API_BASE_URL=https://courseflow-backend.zeabur.app
+# Empty: same origin. nginx forwards /api/ to the backend.
+VITE_API_BASE_URL=
 ```
 
 Vite automatically selects the correct `.env` file based on build mode.
@@ -200,13 +201,7 @@ Existing test stubs:
 
 ## Deployment
 
-See [DEPLOY.md](./DEPLOY.md) for complete deployment guide to Zeabur.
-
-Quick summary:
-1. Build: `npm run build`
-2. Deploy: Push to GitHub, Zeabur auto-deploys via webhook
-3. Verify: Check `/api/v1/demo/examples` response
-4. Validate: Run all 9 success criteria from DEPLOY.md
+See [railway-setup.md](../../docs/deployment/railway-setup.md).
 
 ## Browser Support
 
@@ -270,6 +265,6 @@ MIT - See LICENSE file
 
 ## Support
 
-- Issues: Check [DEPLOY.md](./DEPLOY.md) troubleshooting section
+- Issues: See [railway-setup.md](../../docs/deployment/railway-setup.md)
 - Backend docs: `../src/courseflow/README.md`
 - API docs: `http://localhost:8000/docs` (when running backend)

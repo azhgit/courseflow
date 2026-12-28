@@ -2,6 +2,7 @@
 
 import shutil
 import tempfile
+import zlib
 
 import pytest
 
@@ -26,7 +27,7 @@ def mock_embedding_client():
         async def generate_embedding(self, text: str) -> list[float]:
             """Generate deterministic embedding based on text hash."""
             # Simple hash-based embedding for testing
-            hash_val = hash(text)
+            hash_val = zlib.crc32(text.encode()) | 1  # stable across runs, never 0 mod 100
             # Generate 768-dimensional vector (Gemini embedding size)
             return [(hash_val * i) % 100 / 100.0 for i in range(768)]
 

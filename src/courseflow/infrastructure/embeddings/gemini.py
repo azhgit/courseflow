@@ -7,7 +7,13 @@ Implements retry logic and error categorization for production use.
 from typing import cast
 
 import httpx
-from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
+from tenacity import (
+    RetryCallState,
+    retry,
+    retry_if_exception_type,
+    stop_after_attempt,
+    wait_exponential,
+)
 
 from courseflow.config import settings
 from courseflow.domain.exceptions import (
@@ -18,6 +24,15 @@ from courseflow.domain.exceptions import (
     TimeoutError as CourseFlowTimeoutError,
 )
 from courseflow.domain.ports import EmbeddingPort
+
+_quota_wait = wait_exponential(multiplier=2, min=5, max=60)
+_transient_wait = wait_exponential(multiplier=1, min=1, max=10)
+
+
+def _retry_wait(state: RetryCallState) -> float:
+    """Wait longer after a quota error, because the quota resets once per minute."""
+    error = state.outcome.exception() if state.outcome else None
+    return (_quota_wait if isinstance(error, QuotaExceededError) else _transient_wait)(state)
 
 
 class GeminiEmbeddingClient(EmbeddingPort):
@@ -53,16 +68,15 @@ class GeminiEmbeddingClient(EmbeddingPort):
 
     @retry(
         stop=stop_after_attempt(5),
-        wait=wait_exponential(multiplier=2, min=5, max=60),
-        retry=retry_if_exception_type(
-            (httpx.RequestError, httpx.HTTPStatusError, QuotaExceededError)
-        ),
+        wait=_retry_wait,
+        retry=retry_if_exception_type((ServiceUnavailableError, QuotaExceededError)),
         reraise=True,
     )
     async def generate_embedding(self, text: str, timeout: int = 10) -> list[float]:
         """Generate embedding vector for text.
 
-        Implements exponential backoff retry (1s, 2s, 4s) for transient failures.
+        Retries quota errors, 5xx responses and connection errors with exponential backoff.
+        Other 4xx responses (such as an invalid API key) fail immediately.
 
         Args:
             text: Input text to embed

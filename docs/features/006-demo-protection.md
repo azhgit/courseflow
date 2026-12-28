@@ -4,15 +4,17 @@
 This feature protects live demos from quota exhaustion by combining per-IP limits, daily budget control, and cache bypass for predefined demo questions.
 
 ## Key Capabilities
-- Per-IP hourly limit (rolling 60-minute window).
-- Global daily request budget.
+- Per-IP hourly limit (`RateLimitMiddleware`, fixed 60-minute window, stored in SQLite).
+- Global daily request budget (`QuotaService.consume_daily_budget()`, called by the query routes right before Gemini).
 - Pre-cached demo questions that bypass quota usage.
 - Quota status visibility endpoint.
 - Warning state when daily usage is high.
 - Fail-closed behavior when quota storage is unavailable.
 
 ## Scope
-Applies to query endpoints (`/api/v1/query` and `/api/v1/query/stream`).
+- The daily budget applies to `/api/v1/query` and `/api/v1/query/stream`.
+- The per-IP limit applies to every endpoint except `/health`.
+- Client IPs come from the connection, or from `X-Forwarded-For` when `TRUSTED_PROXY_COUNT` is set.
 
 ## Test Guide
 ### Automated
@@ -26,7 +28,7 @@ pytest tests -v
 3) Check quota status endpoint fields: used, remaining, warning, reset time.
 
 ### Error Cases
-- Missing/unresolvable client IP -> HTTP 400.
+- Daily budget used up -> HTTP 429 `daily_quota_exceeded` (SSE `error` event on the stream endpoint).
 - Quota storage unavailable -> HTTP 503.
 
 ## Success Signals

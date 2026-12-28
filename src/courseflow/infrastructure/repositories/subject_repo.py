@@ -62,7 +62,8 @@ class SQLiteSubjectRepository(SubjectRepositoryPort):
             raise ServiceUnavailableError(f"Failed to list subjects: {str(e)}") from e
 
         return [
-            Subject(id=row[0], name=row[1], display_name=row[2], created_at=row[3]) for row in rows
+            Subject(id=str(row[0]), name=row[1], display_name=row[2], created_at=row[3])
+            for row in rows
         ]
 
     async def find_by_name(self, name: str) -> Subject | None:
@@ -78,7 +79,7 @@ class SQLiteSubjectRepository(SubjectRepositoryPort):
 
         if not row:
             return None
-        return Subject(id=row[0], name=row[1], display_name=row[2], created_at=row[3])
+        return Subject(id=str(row[0]), name=row[1], display_name=row[2], created_at=row[3])
 
     async def subject_exists(self, name: str) -> bool:
         try:

@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from courseflow.api.main import create_app
+from courseflow.domain.exceptions import ServiceUnavailableError
 from courseflow.domain.models import (
     Answer,
     Document,
@@ -204,29 +205,26 @@ class TestQueryEndpointContract:
         assert "retry-after" in response.headers
         assert int(response.headers["retry-after"]) == 60
 
-    def test_service_unavailable_error(self, client, mock_rag_service):
-        """Test 200 response with friendly message for service unavailable."""
-        from courseflow.domain.exceptions import ServiceUnavailableError
+    @pytest.mark.parametrize(
+        ("error", "status_code", "error_type"),
+        [
+            (ServiceUnavailableError("Gemini is down"), 503, "service_unavailable"),
+            (TimeoutError(), 503, "service_unavailable"),
+            (RuntimeError("bug"), 500, "internal_error"),
+        ],
+    )
+    def test_failures_are_not_reported_as_missing_content(
+        self, client, mock_rag_service, error, status_code, error_type
+    ):
+        """An outage must look like an outage, and must not leak internal details."""
+        mock_rag_service.answer_query.side_effect = error
 
-        mock_rag_service.answer_query.side_effect = ServiceUnavailableError(
-            message="ChromaDB connection failed",
-        )
+        response = client.post("/api/v1/query", json={"query": "What is photosynthesis?"})
 
-        response = client.post(
-            "/api/v1/query",
-            json={"query": "What is photosynthesis?"},
-        )
-
-        assert response.status_code == 200
-
-        data = response.json()
-        assert "data" in data
-        assert "answer" in data["data"]
-        # Check that answer follows the unified format
-        answer = data["data"]["answer"]
-        assert answer.startswith("I cannot answer that question.")
-        assert "The provided documents do not contain information about" in answer
-        assert data["data"]["sources"] == []
+        assert response.status_code == status_code
+        assert response.json()["error"]["type"] == error_type
+        assert "documents do not contain" not in response.text
+        assert "Gemini is down" not in response.text
 
     def test_response_includes_token_usage(self, client, mock_rag_service):
         """Test that response includes token usage when available."""

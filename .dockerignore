@@ -14,3 +14,19 @@ src/frontend
 .vscode
 .DS_Store
 .env
+
+# Local databases contain conversation history. The app creates empty ones on start.
+data/*.db
+data/backups
+docs/review-*
+.github
+.claude
+.specify
+specs
+k8s
+*.bak
+build
+
+# The evaluation endpoint reads tests/fixtures/golden_dataset.json.
+tests/*
+!tests/fixtures

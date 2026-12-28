@@ -12,7 +12,7 @@ from courseflow.infrastructure.quota.in_memory_quota import InMemoryQuotaStore
 async def quota_service():
     """Fixture: Quota service with in-memory store."""
     store = InMemoryQuotaStore()
-    return QuotaService(store, hourly_limit=20, daily_budget=300)
+    return QuotaService(store, daily_budget=300)
 
 
 @pytest.mark.asyncio

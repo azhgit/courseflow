@@ -1,8 +1,7 @@
 """Query endpoint for RAG question answering."""
 
-import asyncio
 import logging
-import re
+import math
 import statistics
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime
@@ -21,13 +20,18 @@ from courseflow.api.dependencies import (
     get_rate_limiter,
     get_token_counter,
 )
+from courseflow.api.routes.quota import get_quota_service
+from courseflow.application.answer_checks import answer_indicates_no_information
+from courseflow.application.quota_service import QuotaService
 from courseflow.application.streaming_conversation_service import StreamingConversationService
 from courseflow.application.streaming_service import streaming_metrics
 from courseflow.domain.exceptions import (
     ConversationNotFoundError,
     ConversationPersistenceError,
+    DailyQuotaExceededError,
     NoRelevantDocumentsError,
     QuotaExceededError,
+    QuotaStorageError,
     ServiceUnavailableError,
 )
 from courseflow.domain.exceptions import (
@@ -41,6 +45,8 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1", tags=["query"])
 
 DOCS_DIR = Path("docs")
+SERVICE_UNAVAILABLE_MESSAGE = "The AI service is temporarily unavailable. Please try again."
+INTERNAL_ERROR_MESSAGE = "Something went wrong on our side. Please try again."
 _QUERY_STOP_WORDS = {
     "what",
     "which",
@@ -102,21 +108,6 @@ def _normalize_source_path(source: str) -> str | None:
     return None
 
 
-def _extract_query_terms(query_text: str) -> set[str]:
-    terms = {
-        token
-        for token in re.findall(r"[a-zA-Z0-9]+", query_text.lower())
-        if len(token) >= 4 and token not in _QUERY_STOP_WORDS
-    }
-    return terms
-
-
-def _source_matches_query(source_path: str, query_terms: set[str]) -> bool:
-    stem = Path(source_path).stem.lower()
-    source_tokens = set(re.split(r"[_\-\s]+", stem))
-    return bool(source_tokens & query_terms)
-
-
 def _extract_topic_from_query(query_text: str) -> str:
     """Extract the main topic/subject from a query.
 
@@ -142,6 +133,12 @@ def _is_local_unlimited() -> bool:
     from courseflow.config import settings
 
     return settings.LOCAL_UNLIMITED
+
+
+def _seconds_until(iso_time: str) -> int:
+    """Whole seconds from now until an ISO 8601 time, rounded up."""
+    remaining = datetime.fromisoformat(iso_time) - datetime.now(UTC)
+    return max(1, math.ceil(remaining.total_seconds()))
 
 
 def _is_mock_query_mode() -> bool:
@@ -252,6 +249,7 @@ async def query_endpoint(
     rate_limiter: Any = Depends(get_rate_limiter),
     conversation_repo: Any = Depends(get_conversation_repository),
     token_counter: Any = Depends(get_token_counter),
+    quota_service: QuotaService = Depends(get_quota_service),
 ) -> QueryResponse:
     """Handle POST /api/v1/query requests.
 
@@ -265,6 +263,7 @@ async def query_endpoint(
         rate_limiter: Injected rate limiter dependency
         conversation_repo: Injected conversation repository dependency
         token_counter: Injected token counter dependency
+        quota_service: Injected quota service (global daily budget)
 
     Returns:
         JSON response with answer, sources, metadata, and conversation_id
@@ -290,6 +289,7 @@ async def query_endpoint(
                     message="Rate limit exceeded (local guard)",
                     retry_after=retry_after,
                 )
+            await quota_service.consume_daily_budget()
 
         logger.info(f"Received query: {query.id} - '{query.text[:50]}...'")
 
@@ -368,39 +368,7 @@ async def query_endpoint(
             for src, normalized_source in unique_answer_sources
         ]
 
-        # Prefer sources whose filename tokens match query terms; fallback to full set if none match.
-        query_terms = _extract_query_terms(query_text)
-        if query_terms and sources:
-            matched_sources = [
-                source_info
-                for source_info in sources
-                if _source_matches_query(source_info.source, query_terms)
-            ]
-            if matched_sources:
-                sources = matched_sources
-
-        # If the answer indicates insufficient information, clear sources
-        answer_lower = answer.answer_text.lower()
-        negation_phrases = [
-            "cannot answer",
-            "cannot be answered",
-            "cannot provide",
-            "do not contain",
-            "doesn't contain",
-            "no information",
-            "unable to answer",
-            "not available",
-            "not found",
-            "not mentioned",
-            "not provided",
-            "not included",
-            "this question cannot",
-            "this question is not",
-            "answer cannot be found",
-            "cannot be answered",
-            "insufficient information",
-        ]
-        if any(phrase in answer_lower for phrase in negation_phrases):
+        if answer_indicates_no_information(answer.answer_text):
             sources = []
 
         # Save assistant turn after successful RAG
@@ -499,6 +467,35 @@ async def query_endpoint(
             content=error_response.model_dump(),
         )
 
+    except DailyQuotaExceededError as e:
+        logger.warning(f"Daily budget exhausted: {e}")
+        error_response = ErrorResponse(
+            error=ErrorDetail(
+                type="daily_quota_exceeded",
+                message=str(e),
+                details={"limit": e.limit, "reset_at": e.reset_at},
+            )
+        )
+        return JSONResponse(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            content=error_response.model_dump(),
+            headers={"Retry-After": str(_seconds_until(e.reset_at))},
+        )
+
+    except QuotaStorageError as e:
+        # Fail closed: without a working counter the daily budget cannot be guaranteed.
+        logger.error(f"Quota storage unavailable: {e}")
+        error_response = ErrorResponse(
+            error=ErrorDetail(
+                type="quota_storage_unavailable",
+                message="Quota storage is temporarily unavailable. Please try again.",
+            )
+        )
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content=error_response.model_dump(),
+        )
+
     except QuotaExceededError as e:
         logger.error(f"Quota exceeded: {e.message}")
         source = "local_guard" if "local guard" in e.message.lower() else "gemini"
@@ -515,34 +512,14 @@ async def query_endpoint(
             headers={"Retry-After": str(e.retry_after)},
         )
 
-    except ServiceUnavailableError as e:
-        logger.error(f"Service unavailable: {e.message}")
-        # Even for service errors, return user-friendly message with 200 status
-        topic = _extract_topic_from_query(query_text)
-        message = f"I cannot answer that question. The provided documents do not contain information about {topic}."
-
-        try:
-            assistant_turn = ConversationTurn(
-                conversation_id=conversation_id,
-                role="assistant",
-                content=message,
-                token_count=token_counter.count_tokens(message),
-            )
-            await conversation_repo.add_turn(assistant_turn)
-        except Exception as save_error:
-            logger.warning(f"Could not save assistant turn: {save_error}")
-
-        return QueryResponse(
-            data={
-                "query_id": str(query.id),
-                "answer": message,
-                "sources": [],
-                "conversation_id": conversation_id,
-            },
-            metadata={
-                "latency_ms": 0,
-                "timestamp": datetime.now(UTC).isoformat(),
-            },
+    except (ServiceUnavailableError, CourseFlowTimeoutError, TimeoutError) as e:
+        logger.error(f"Service unavailable: {e!r}")
+        error_response = ErrorResponse(
+            error=ErrorDetail(type="service_unavailable", message=SERVICE_UNAVAILABLE_MESSAGE)
+        )
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content=error_response.model_dump(),
         )
 
     except HTTPException:
@@ -565,33 +542,12 @@ async def query_endpoint(
 
     except Exception as e:
         logger.exception(f"Unexpected error processing query: {e}")
-        # Return friendly message instead of error for unexpected failures
-        topic = _extract_topic_from_query(query_text)
-        message = f"I cannot answer that question. The provided documents do not contain information about {topic}."
-
-        # Try to save assistant turn, but don't fail if it doesn't work
-        try:
-            assistant_turn = ConversationTurn(
-                conversation_id=conversation_id,
-                role="assistant",
-                content=message,
-                token_count=token_counter.count_tokens(message),
-            )
-            await conversation_repo.add_turn(assistant_turn)
-        except Exception as save_error:
-            logger.warning(f"Could not save assistant turn: {save_error}")
-
-        return QueryResponse(
-            data={
-                "query_id": str(query.id),
-                "answer": message,
-                "sources": [],
-                "conversation_id": conversation_id,
-            },
-            metadata={
-                "latency_ms": 0,
-                "timestamp": datetime.now(UTC).isoformat(),
-            },
+        error_response = ErrorResponse(
+            error=ErrorDetail(type="internal_error", message=INTERNAL_ERROR_MESSAGE)
+        )
+        return JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            content=error_response.model_dump(),
         )
 
 
@@ -612,6 +568,7 @@ async def stream_query_endpoint(
     rag_service: Any = Depends(get_rag_service),
     rate_limiter: Any = Depends(get_rate_limiter),
     conversation_repo: Any = Depends(get_conversation_repository),
+    quota_service: QuotaService = Depends(get_quota_service),
 ) -> StreamingResponse:
     """Handle POST /api/v1/query/stream requests.
 
@@ -624,6 +581,7 @@ async def stream_query_endpoint(
         rag_service: Injected RAG service dependency
         rate_limiter: Injected rate limiter dependency
         conversation_repo: Injected conversation repository dependency
+        quota_service: Injected quota service (global daily budget)
 
     Returns:
         SSE stream with answer chunks and metadata
@@ -669,6 +627,8 @@ async def stream_query_endpoint(
                         error_source="local_guard",
                     ).to_sse()
                     return
+                if not _is_mock_query_mode():  # mock answers never reach Gemini
+                    await quota_service.consume_daily_budget()
 
             conversation_id: str | None = streaming_query.conversation_id
             conversation_history: str | None = None
@@ -736,36 +696,8 @@ async def stream_query_endpoint(
             if conversation_id is None:
                 conversation_id = str((await conversation_repo.create_conversation()).id)
 
-            query_terms = _extract_query_terms(query_text)
-            if query_terms and all_sources:
-                matched_sources = [
-                    source for source in all_sources if _source_matches_query(source, query_terms)
-                ]
-                if matched_sources:
-                    all_sources = matched_sources
-
-            # If the answer indicates insufficient information, clear sources
             full_response = "".join(all_chunks)
-            answer_lower = full_response.lower()
-            negation_phrases = [
-                "cannot answer",
-                "cannot be answered",
-                "cannot provide",
-                "do not contain",
-                "doesn't contain",
-                "no information",
-                "unable to answer",
-                "not available",
-                "not found",
-                "not mentioned",
-                "not provided",
-                "not included",
-                "this question cannot",
-                "this question is not",
-                "answer cannot be found",
-                "insufficient information",
-            ]
-            if any(phrase in answer_lower for phrase in negation_phrases):
+            if answer_indicates_no_information(full_response):
                 all_sources = []
 
             yield SSEEvent.with_sources(
@@ -774,18 +706,15 @@ async def stream_query_endpoint(
             ).to_sse()
 
             token_count = len(full_response.split())
+            # Save before "done" so a quick follow-up question already sees this turn.
+            await StreamingConversationService(conversation_repo).save_streaming_turn(
+                query=streaming_query.query,
+                chunks=all_chunks,
+                conversation_id=conversation_id,
+                token_count=token_count,
+            )
             yield SSEEvent.done(conversation_id=conversation_id, token_count=token_count).to_sse()
             streaming_metrics.success_count += 1
-
-            persistence_service = StreamingConversationService(conversation_repo)
-            asyncio.create_task(
-                persistence_service.save_streaming_turn(
-                    query=streaming_query.query,
-                    chunks=all_chunks,
-                    conversation_id=conversation_id,
-                    token_count=token_count,
-                )
-            )
 
         except NoRelevantDocumentsError:
             streaming_metrics.error_count += 1
@@ -794,6 +723,23 @@ async def stream_query_endpoint(
             yield SSEEvent.failure(
                 error="no_relevant_documents",
                 message=message,
+            ).to_sse()
+        except DailyQuotaExceededError as e:
+            streaming_metrics.error_count += 1
+            logger.warning(f"Daily budget exhausted: {e}")
+            yield SSEEvent(
+                type="error",
+                error="daily_quota_exceeded",
+                message=str(e),
+                retry_after=_seconds_until(e.reset_at),
+                error_source="local_guard",
+            ).to_sse()
+        except QuotaStorageError as e:
+            streaming_metrics.error_count += 1
+            logger.error(f"Quota storage unavailable: {e}")
+            yield SSEEvent.failure(
+                error="quota_storage_unavailable",
+                message="Quota storage is temporarily unavailable. Please try again.",
             ).to_sse()
         except QuotaExceededError as e:
             streaming_metrics.error_count += 1
@@ -811,21 +757,19 @@ async def stream_query_endpoint(
                 error="stream_timeout",
                 message="Response generation timeout. Maximum streaming duration is 30 seconds.",
             ).to_sse()
-        except ServiceUnavailableError:
+        except ServiceUnavailableError as e:
             streaming_metrics.error_count += 1
-            topic = _extract_topic_from_query(streaming_query.query)
-            message = f"I cannot answer that question. The provided documents do not contain information about {topic}."
+            logger.error(f"Service unavailable during streaming: {e}")
             yield SSEEvent.failure(
                 error="service_unavailable",
-                message=message,
+                message=SERVICE_UNAVAILABLE_MESSAGE,
             ).to_sse()
         except Exception:
             streaming_metrics.error_count += 1
-            topic = _extract_topic_from_query(streaming_query.query)
-            message = f"I cannot answer that question. The provided documents do not contain information about {topic}."
+            logger.exception("Unexpected error while streaming")
             yield SSEEvent.failure(
                 error="internal_error",
-                message=message,
+                message=INTERNAL_ERROR_MESSAGE,
             ).to_sse()
 
     return StreamingResponse(

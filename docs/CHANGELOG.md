@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+
+- `POST /api/v1/ingest`, `/api/v1/eval/run` and `/api/v1/eval/run/local` now require the `X-Admin-Key` header. They stay disabled until `ADMIN_API_KEY` is set.
+- Rate limiting no longer trusts forged `X-Forwarded-For` or `X-Real-IP` headers. Deployments behind a proxy must set `TRUSTED_PROXY_COUNT`.
+
+### Fixed
+
+- The global daily budget is now enforced. It was never wired into the running app.
+- The per-IP limit now works on a new database. The `rate_limits` table was never created.
+- Streaming no longer blocks the event loop while waiting for Gemini.
+- Outages return 503 or 500. They used to look like "the documents do not contain information".
+- `/health` stays 200 when the per-minute Gemini limit is reached. Use the new `/api/v1/livez` for liveness probes.
+- `TOP_K_RESULTS`, `SIMILARITY_THRESHOLD` below 0.5 and `DATABASE_URL` for conversations now take effect.
+- Answers cite every document they were based on, most relevant first. A filename match used to hide the real source.
+- Answers are rendered as Markdown. Bold text and lists used to show raw `**` and `*`.
+- `GET /api/v1/subjects` no longer fails with a validation error.
+- `GET /api/v1/source` and `scripts/ingest_docs.py` use only the course content folders under `docs/`.
+- New Chat aborts a running answer. Rate-limit errors are no longer shown as "Connection lost".
+
+### Changed
+
+- CourseFlow deploys to Railway. nginx in the frontend container forwards `/api/`, so the backend needs no public address.
+- CI runs the frontend lint, tests and build.
+
+### Removed
+
+- `QuotaMiddleware`, which was never active and duplicated the per-IP limit.
+- Zeabur configuration.
+- `data/courseflow.db` is no longer tracked by git. The app creates an empty database on first start.
+
 ## [1.0.0] - 2026-02-25
 
 ### Added

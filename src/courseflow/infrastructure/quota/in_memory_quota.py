@@ -1,14 +1,9 @@
-"""In-memory quota store adapter for testing and per-IP tracking.
+"""In-memory quota store adapter for testing.
 
-Implements QuotaStorePort using in-memory dictionaries for fast per-IP
-rolling window tracking. Daily usage tracking also uses in-memory state.
-
-Note: Per-IP counters reset on process restart (acceptable for demo scope).
-Daily usage persistence is handled by SQLiteQuotaStore.
+State is lost on restart. SQLiteQuotaStore is the persistent implementation.
 """
 
-from collections import defaultdict, deque
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from courseflow.domain.exceptions import QuotaStorageError
 from courseflow.domain.models import DailyQuotaLedger
@@ -16,17 +11,10 @@ from courseflow.domain.ports import QuotaStorePort
 
 
 class InMemoryQuotaStore(QuotaStorePort):
-    """In-memory quota storage for per-IP tracking and testing.
-
-    Maintains rolling window timestamps for each IP address.
-    Per-IP counters reset on process restart.
-    """
+    """In-memory quota storage for testing."""
 
     def __init__(self):
         """Initialize empty quota store."""
-        # Per-IP rolling windows: { ip: deque[datetime] }
-        self.ip_windows: dict[str, deque[datetime]] = defaultdict(deque)
-
         # Daily ledger (ephemeral, reset on startup)
         self.daily_ledger: DailyQuotaLedger | None = None
 
@@ -50,6 +38,14 @@ class InMemoryQuotaStore(QuotaStorePort):
             return self.daily_ledger
         except Exception as e:
             raise QuotaStorageError(e) from e
+
+    async def try_consume_daily(self, budget: int) -> bool:
+        """Use one unit of today's budget if any is left."""
+        ledger = await self.get_daily_ledger()
+        if ledger.used >= budget:
+            return False
+        ledger.increment()
+        return True
 
     async def increment_daily_usage(self) -> None:
         """Increment daily usage by 1.
@@ -105,64 +101,3 @@ class InMemoryQuotaStore(QuotaStorePort):
             self.cache_hits_today += 1
         except Exception as e:
             raise QuotaStorageError(e) from e
-
-    # Additional methods for per-IP tracking
-    def is_ip_within_limit(
-        self,
-        ip: str,
-        limit: int,
-        window_seconds: int = 3600,
-    ) -> bool:
-        """Check if IP is within hourly limit.
-
-        Args:
-            ip: Client IP address
-            limit: Maximum requests allowed in window
-            window_seconds: Rolling window size (default 1 hour)
-
-        Returns:
-            True if request count < limit, False if limit reached
-        """
-        now = datetime.now(UTC)
-        cutoff = now - timedelta(seconds=window_seconds)
-
-        # Prune old timestamps for this IP
-        while self.ip_windows[ip] and self.ip_windows[ip][0] < cutoff:
-            self.ip_windows[ip].popleft()
-
-        # Check limit
-        return len(self.ip_windows[ip]) < limit
-
-    def record_ip_request(self, ip: str, timestamp: datetime | None = None) -> None:
-        """Record request for IP.
-
-        Args:
-            ip: Client IP address
-            timestamp: Request timestamp (defaults to now)
-        """
-        if timestamp is None:
-            timestamp = datetime.now(UTC)
-        self.ip_windows[ip].append(timestamp)
-
-    def get_ip_request_count(
-        self,
-        ip: str,
-        window_seconds: int = 3600,
-    ) -> int:
-        """Get current request count for IP in rolling window.
-
-        Args:
-            ip: Client IP address
-            window_seconds: Rolling window size
-
-        Returns:
-            Number of requests in current window
-        """
-        now = datetime.now(UTC)
-        cutoff = now - timedelta(seconds=window_seconds)
-
-        # Prune old timestamps
-        while self.ip_windows[ip] and self.ip_windows[ip][0] < cutoff:
-            self.ip_windows[ip].popleft()
-
-        return len(self.ip_windows[ip])

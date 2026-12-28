@@ -117,6 +117,46 @@ class SQLiteQuotaStore(QuotaStorePort):
         except Exception as e:
             raise QuotaStorageError(e) from e
 
+    async def try_consume_daily(self, budget: int) -> bool:
+        """Atomically use one unit of today's budget if any is left.
+
+        The check and the increment are one SQL statement, so concurrent requests
+        cannot both take the last unit.
+
+        Args:
+            budget: Maximum units per day
+
+        Returns:
+            True if a unit was consumed, False if the budget is already used up
+
+        Raises:
+            QuotaStorageError: If database operation fails
+        """
+        await self._ensure_initialized()
+
+        now = datetime.now(UTC)
+        now_iso = now.isoformat()
+
+        try:
+            async with aiosqlite.connect(self.database_path) as db:
+                cursor = await db.execute(
+                    """
+                    INSERT INTO daily_quota
+                    (date, used, "limit", cache_hits, created_at, updated_at)
+                    VALUES (?, 1, ?, 0, ?, ?)
+                    ON CONFLICT(date) DO UPDATE SET
+                    used = used + 1,
+                    "limit" = excluded."limit",
+                    updated_at = excluded.updated_at
+                    WHERE used < excluded."limit"
+                    """,
+                    (now.date().isoformat(), budget, now_iso, now_iso),
+                )
+                await db.commit()
+                return cursor.rowcount == 1
+        except Exception as e:
+            raise QuotaStorageError(e) from e
+
     async def increment_daily_usage(self) -> None:
         """Atomically increment daily usage by 1.
 

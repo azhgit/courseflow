@@ -10,11 +10,13 @@ from urllib.parse import unquote
 
 from fastapi import APIRouter, HTTPException, status
 
+from courseflow.application.document_filters import CONTENT_DIRS
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1", tags=["source"])
 
-# Whitelist: only allow docs/ directory
+# Only the content folders under docs/ are served (see CONTENT_DIRS)
 ALLOWED_DIRECTORY = Path("docs")
 MAX_FILE_SIZE_BYTES = 2 * 1024 * 1024  # 2 MB
 
@@ -71,6 +73,13 @@ def _validate_source_path(requested_path: str) -> Path:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only .md files are allowed",
+        )
+
+    # Internal documents get the same answer as missing files, so their names do not leak
+    if full_path.relative_to(allowed_resolved).parts[0] not in CONTENT_DIRS:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Source file not found",
         )
 
     return full_path

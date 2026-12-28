@@ -55,6 +55,7 @@ class _FakeRagService:
 @pytest.fixture
 def evaluation_context(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "EVAL_SCHEDULE_ENABLED", False)
+    monkeypatch.setattr(settings, "ADMIN_API_KEY", "test-admin-key")
 
     db_path = tmp_path / "evaluations.db"
     repo = EvaluationRepository(db_path=db_path)
@@ -69,7 +70,7 @@ def evaluation_context(tmp_path, monkeypatch):
     app = create_app()
     app.dependency_overrides[get_evaluation_service] = lambda: service
 
-    with TestClient(app) as client:
+    with TestClient(app, headers={"X-Admin-Key": "test-admin-key"}) as client:
         yield client, repo
 
 
@@ -134,6 +135,7 @@ def test_post_eval_run_triggers_and_persists(evaluation_context) -> None:
 
 def test_post_eval_run_rejects_concurrent_with_429(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(settings, "EVAL_SCHEDULE_ENABLED", False)
+    monkeypatch.setattr(settings, "ADMIN_API_KEY", "test-admin-key")
     repo = EvaluationRepository(db_path=tmp_path / "evaluations.db")
     asyncio.run(repo.initialize())
     service = EvaluationService(
@@ -145,7 +147,7 @@ def test_post_eval_run_rejects_concurrent_with_429(tmp_path, monkeypatch) -> Non
     app = create_app()
     app.dependency_overrides[get_evaluation_service] = lambda: service
 
-    with TestClient(app) as client:
+    with TestClient(app, headers={"X-Admin-Key": "test-admin-key"}) as client:
         first = client.post("/api/v1/eval/run")
         assert first.status_code == 202
 

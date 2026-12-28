@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from courseflow.api.dependencies import get_ingestion_service
+from courseflow.api.security import require_admin_key
 from courseflow.application.ingestion_service import IngestionService
 from courseflow.domain.exceptions import (
     EmptyContentError,
@@ -123,11 +124,13 @@ def _validate_file_type(filename: str, content_type: str | None) -> None:
 
 @router.post(
     "/ingest",
+    dependencies=[Depends(require_admin_key)],
     response_model=IngestSuccessResponse,
     status_code=status.HTTP_200_OK,
     responses={
         200: {"description": "Document ingestion completed (or skipped as duplicate)"},
         400: {"description": "Validation error"},
+        401: {"description": "Missing or invalid admin key"},
         429: {"description": "Embedding quota exceeded"},
         503: {"description": "Service temporarily unavailable"},
     },

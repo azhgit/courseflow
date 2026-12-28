@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from courseflow.application.rag_service import RAGService
 from courseflow.domain.exceptions import (
     NoRelevantDocumentsError,
     QuotaExceededError,
@@ -292,3 +293,28 @@ class TestRAGService:
         # Verify similarity scores are included
         scores = [source.similarity_score for source in answer.sources]
         assert scores == [0.85, 0.65]
+
+
+async def test_only_top_k_results_reach_the_llm_and_low_thresholds_work():
+    """TOP_K_RESULTS and SIMILARITY_THRESHOLD must both take effect."""
+
+    def result(index, score):
+        metadata = DocumentMetadata(
+            source=f"docs/biology/{index}.md", subject="biology", chunk_index=0, total_chunks=1
+        )
+        document = Document(id=str(index), content="Cells. " * 20, metadata=metadata)
+        return SearchResult(document=document, similarity_score=score)
+
+    store, llm = AsyncMock(), AsyncMock()
+    store.search.return_value = [result(i, 0.45 - i / 100) for i in range(6)]
+    llm.generate_answer.return_value = (
+        "ok",
+        TokenUsage(prompt_tokens=1, completion_tokens=1, total_tokens=2),
+    )
+    service = RAGService(AsyncMock(), store, llm, AsyncMock(), similarity_threshold=0.3, top_k=3)
+
+    answer = await service.answer_query(Query(text="What are cells?"))
+
+    assert [r.document.id for r in answer.sources] == ["0", "1", "2"]
+    assert len(llm.generate_answer.call_args.kwargs["context"]) == 3
+    assert store.search.call_args.kwargs["threshold"] == 0.0

@@ -48,6 +48,13 @@ class Settings(BaseSettings):
     API_V1_PREFIX: str = "/api/v1"
     CORS_ORIGINS: str = "*"  # Comma-separated list or "*" for all
 
+    # Access control
+    ADMIN_API_KEY: str = ""  # Required by ingest/eval endpoints; empty keeps them closed
+    # Reverse proxies in front of the app. Each one appends an address to X-Forwarded-For,
+    # so this says how many entries, counted from the right, can be trusted.
+    # 0 ignores the header and uses the connection address.
+    TRUSTED_PROXY_COUNT: int = Field(default=0, ge=0)
+
     # Timeouts (seconds)
     LLM_TIMEOUT_SECONDS: int = Field(default=30, ge=5, le=120)
     EMBEDDING_TIMEOUT_SECONDS: int = Field(default=10, ge=2, le=60)

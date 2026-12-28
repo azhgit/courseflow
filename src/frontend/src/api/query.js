@@ -4,7 +4,7 @@ import { EXAMPLE_QUESTIONS } from '../constants/exampleQuestions.js';
 /**
  * Post a question to the backend and return an SSE stream
  */
-export async function postQuery(question, conversationId = null) {
+export async function postQuery(question, conversationId = null, signal = undefined) {
   const body = {
     query: question,
     ...(conversationId && { conversation_id: conversationId }),
@@ -13,6 +13,7 @@ export async function postQuery(question, conversationId = null) {
   const response = await makeRequest('/api/v1/query/stream', {
     method: 'POST',
     body: JSON.stringify(body),
+    signal,
   });
 
   if (!response.ok) {

@@ -1,10 +1,11 @@
 """
-Rate limit middleware for Zeabur deployment.
+Per-IP hourly rate limit middleware.
 
 Enforces configurable requests per hour per IP address to protect Gemini API quota.
 Uses SQLite persistence to survive container restarts.
 """
 
+import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
 
@@ -12,19 +13,28 @@ from fastapi import Request
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse, Response
 
+from courseflow.api.security import get_client_ip
 from courseflow.infrastructure.repositories.rate_limit_repo import SQLiteRateLimitRepository
+
+logger = logging.getLogger(__name__)
 
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
     """
     Middleware to enforce IP-based rate limiting.
 
-    Applies to all endpoints except /health.
+    Applies to all endpoints except /health and /livez.
     Enforces configurable requests per hour per IP (via QUOTA_HOURLY_LIMIT).
     Persists state in SQLite for container restart resilience.
     """
 
-    def __init__(self, app: object, db_path: str, hourly_limit: int = 20) -> None:
+    def __init__(
+        self,
+        app: object,
+        db_path: str,
+        hourly_limit: int = 20,
+        trusted_proxy_count: int = 0,
+    ) -> None:
         """
         Initialize rate limit middleware.
 
@@ -32,10 +42,12 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             app: FastAPI application
             db_path: Path to SQLite database
             hourly_limit: Maximum requests per hour per IP
+            trusted_proxy_count: Reverse proxies whose X-Forwarded-For entries are trusted
         """
         super().__init__(app)
         self.repo = SQLiteRateLimitRepository(db_path)
         self.hourly_limit = hourly_limit
+        self.trusted_proxy_count = trusted_proxy_count
         self.window_seconds = 3600  # 1 hour
 
     async def dispatch(self, request: Request, call_next: Callable[[Request], object]) -> Response:
@@ -49,54 +61,53 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         Returns:
             Response (429 if rate limited, otherwise pass through)
         """
-        # Skip rate limiting for health check endpoint
-        if request.url.path.endswith("/health"):
+        # Skip rate limiting for health probes
+        if request.url.path.endswith(("/health", "/livez")):
             response_obj = await call_next(request)
             return response_obj if isinstance(response_obj, Response) else Response()
 
         # Extract client IP
-        ip_address = self._get_client_ip(request)
+        ip_address = get_client_ip(request, self.trusted_proxy_count)
 
-        # Check rate limit
+        # Fail open: a storage problem must not block all traffic. Only the limiter itself is
+        # inside the try, so an error raised by the route never makes the route run twice.
         try:
             is_allowed, retry_after = await self._check_rate_limit(ip_address)
-
-            if not is_allowed:
-                # Rate limit exceeded - return 429
-                return JSONResponse(
-                    status_code=429,
-                    content={
-                        "error": {
-                            "type": "rate_limit_exceeded",
-                            "message": f"Rate limit exceeded. Maximum {self.hourly_limit} requests per hour.",
-                            "retry_after_seconds": retry_after,
-                        }
-                    },
-                    headers={
-                        "Retry-After": str(retry_after),
-                        "X-RateLimit-Limit": str(self.hourly_limit),
-                        "X-RateLimit-Remaining": "0",
-                        "X-RateLimit-Reset": str(int(retry_after)),
-                    },
-                )
-
-            # Rate limit OK - proceed with request
+        except Exception:
+            logger.exception("Rate limit check failed; allowing request")
             response_obj = await call_next(request)
-            response = response_obj if isinstance(response_obj, Response) else Response()
+            return response_obj if isinstance(response_obj, Response) else Response()
 
-            # Add rate limit headers to response
+        if not is_allowed:
+            return JSONResponse(
+                status_code=429,
+                content={
+                    "error": {
+                        "type": "rate_limit_exceeded",
+                        "message": f"Rate limit exceeded. Maximum {self.hourly_limit} requests per hour.",
+                        "retry_after_seconds": retry_after,
+                    }
+                },
+                headers={
+                    "Retry-After": str(retry_after),
+                    "X-RateLimit-Limit": str(self.hourly_limit),
+                    "X-RateLimit-Remaining": "0",
+                    "X-RateLimit-Reset": str(int(retry_after)),
+                },
+            )
+
+        response_obj = await call_next(request)
+        response = response_obj if isinstance(response_obj, Response) else Response()
+
+        try:
             remaining = await self._get_remaining_requests(ip_address)
+        except Exception:
+            logger.exception("Could not read remaining rate limit")
+        else:
             response.headers["X-RateLimit-Limit"] = str(self.hourly_limit)
             response.headers["X-RateLimit-Remaining"] = str(remaining)
 
-            return response
-
-        except Exception as e:
-            # Rate limit check failed - log error but allow request through
-            # (fail open to avoid blocking all traffic on database errors)
-            print(f"Rate limit middleware error: {e}")
-            response_obj = await call_next(request)
-            return response_obj if isinstance(response_obj, Response) else Response()
+        return response
 
     async def _check_rate_limit(self, ip_address: str) -> tuple[bool, int]:
         """
@@ -151,34 +162,3 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
         remaining = max(0, self.hourly_limit - entry.request_count)
         return remaining
-
-    def _get_client_ip(self, request: Request) -> str:
-        """
-        Extract client IP from request.
-
-        Checks X-Forwarded-For header first (for proxies/load balancers),
-        falls back to direct connection IP.
-
-        Args:
-            request: FastAPI request
-
-        Returns:
-            Client IP address string
-        """
-        # Check X-Forwarded-For header (Zeabur/proxy)
-        forwarded = request.headers.get("X-Forwarded-For")
-        if forwarded:
-            # Take first IP if comma-separated list
-            return forwarded.split(",")[0].strip()
-
-        # Check X-Real-IP header (alternative proxy header)
-        real_ip = request.headers.get("X-Real-IP")
-        if real_ip:
-            return real_ip.strip()
-
-        # Fall back to direct connection IP
-        if request.client and request.client.host:
-            return request.client.host
-
-        # Default fallback (shouldn't happen)
-        return "unknown"
