@@ -46,6 +46,9 @@ metadata:
   namespace: courseflow
 spec:
   type: LoadBalancer
+  # Keep the real client IP. With the default (Cluster), nginx sees a node IP and all
+  # users would share one rate limit.
+  externalTrafficPolicy: Local
   selector:
     app: courseflow-frontend
   ports:

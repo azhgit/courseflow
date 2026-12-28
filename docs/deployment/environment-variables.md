@@ -32,7 +32,30 @@ CourseFlow uses environment variables for configuration in both backend and fron
 | `QUOTA_DAILY_BUDGET` | Global daily request budget | `300` | Quota protection (Feature 006) |
 | `QUOTA_CACHE_ENABLED` | Enable demo cache bypass | `true` | Set to `false` to disable caching |
 | `QUOTA_STREAM_DELAY_MS` | Word delay for cached responses (ms) | `30` | Simulates streaming for cached responses |
-| `LOCAL_UNLIMITED` | Disable local rate/quota enforcement | `true` | Set `false` in production |
+| `LOCAL_UNLIMITED` | Disable local rate/quota enforcement | `false` | Set `true` only for local development |
+| `ADMIN_API_KEY` | Key for `POST /ingest` and `POST /eval/run`, sent as `X-Admin-Key` | empty | Empty disables these endpoints (503). Generate with `openssl rand -hex 32`. Never commit it |
+| `TRUSTED_PROXY_COUNT` | Reverse proxies in front of the app | `0` | See [Client IP behind a proxy](#client-ip-behind-a-proxy) |
+
+### Client IP behind a proxy
+
+Rate limiting needs the real client IP. Clients can forge `X-Forwarded-For`, but each proxy
+appends the address it saw. `TRUSTED_PROXY_COUNT` says how many entries, counted from the
+right, to trust.
+
+- Too low: all users share one proxy IP and one rate limit.
+- Too high: clients can forge their IP and bypass the limit.
+
+To check the value, send one request and compare the newest row with your public IP:
+
+```bash
+sqlite3 data/courseflow.db "SELECT ip_address, last_request FROM rate_limits ORDER BY last_request DESC LIMIT 1"
+```
+
+On Kubernetes, add the admin key to the existing secret:
+
+```bash
+kubectl -n courseflow patch secret courseflow-secrets -p "{\"stringData\":{\"ADMIN_API_KEY\":\"$(openssl rand -hex 32)\"}}"
+```
 
 ### Evaluation System Variables
 

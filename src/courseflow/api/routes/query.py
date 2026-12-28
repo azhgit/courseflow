@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import math
 import re
 import statistics
 from collections.abc import AsyncGenerator
@@ -21,13 +22,17 @@ from courseflow.api.dependencies import (
     get_rate_limiter,
     get_token_counter,
 )
+from courseflow.api.routes.quota import get_quota_service
+from courseflow.application.quota_service import QuotaService
 from courseflow.application.streaming_conversation_service import StreamingConversationService
 from courseflow.application.streaming_service import streaming_metrics
 from courseflow.domain.exceptions import (
     ConversationNotFoundError,
     ConversationPersistenceError,
+    DailyQuotaExceededError,
     NoRelevantDocumentsError,
     QuotaExceededError,
+    QuotaStorageError,
     ServiceUnavailableError,
 )
 from courseflow.domain.exceptions import (
@@ -144,6 +149,12 @@ def _is_local_unlimited() -> bool:
     return settings.LOCAL_UNLIMITED
 
 
+def _seconds_until(iso_time: str) -> int:
+    """Whole seconds from now until an ISO 8601 time, rounded up."""
+    remaining = datetime.fromisoformat(iso_time) - datetime.now(UTC)
+    return max(1, math.ceil(remaining.total_seconds()))
+
+
 def _is_mock_query_mode() -> bool:
     """Whether query responses should be mocked (local development only)."""
     from courseflow.config import settings
@@ -252,6 +263,7 @@ async def query_endpoint(
     rate_limiter: Any = Depends(get_rate_limiter),
     conversation_repo: Any = Depends(get_conversation_repository),
     token_counter: Any = Depends(get_token_counter),
+    quota_service: QuotaService = Depends(get_quota_service),
 ) -> QueryResponse:
     """Handle POST /api/v1/query requests.
 
@@ -265,6 +277,7 @@ async def query_endpoint(
         rate_limiter: Injected rate limiter dependency
         conversation_repo: Injected conversation repository dependency
         token_counter: Injected token counter dependency
+        quota_service: Injected quota service (global daily budget)
 
     Returns:
         JSON response with answer, sources, metadata, and conversation_id
@@ -290,6 +303,7 @@ async def query_endpoint(
                     message="Rate limit exceeded (local guard)",
                     retry_after=retry_after,
                 )
+            await quota_service.consume_daily_budget()
 
         logger.info(f"Received query: {query.id} - '{query.text[:50]}...'")
 
@@ -499,6 +513,35 @@ async def query_endpoint(
             content=error_response.model_dump(),
         )
 
+    except DailyQuotaExceededError as e:
+        logger.warning(f"Daily budget exhausted: {e}")
+        error_response = ErrorResponse(
+            error=ErrorDetail(
+                type="daily_quota_exceeded",
+                message=str(e),
+                details={"limit": e.limit, "reset_at": e.reset_at},
+            )
+        )
+        return JSONResponse(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            content=error_response.model_dump(),
+            headers={"Retry-After": str(_seconds_until(e.reset_at))},
+        )
+
+    except QuotaStorageError as e:
+        # Fail closed: without a working counter the daily budget cannot be guaranteed.
+        logger.error(f"Quota storage unavailable: {e}")
+        error_response = ErrorResponse(
+            error=ErrorDetail(
+                type="quota_storage_unavailable",
+                message="Quota storage is temporarily unavailable. Please try again.",
+            )
+        )
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content=error_response.model_dump(),
+        )
+
     except QuotaExceededError as e:
         logger.error(f"Quota exceeded: {e.message}")
         source = "local_guard" if "local guard" in e.message.lower() else "gemini"
@@ -612,6 +655,7 @@ async def stream_query_endpoint(
     rag_service: Any = Depends(get_rag_service),
     rate_limiter: Any = Depends(get_rate_limiter),
     conversation_repo: Any = Depends(get_conversation_repository),
+    quota_service: QuotaService = Depends(get_quota_service),
 ) -> StreamingResponse:
     """Handle POST /api/v1/query/stream requests.
 
@@ -624,6 +668,7 @@ async def stream_query_endpoint(
         rag_service: Injected RAG service dependency
         rate_limiter: Injected rate limiter dependency
         conversation_repo: Injected conversation repository dependency
+        quota_service: Injected quota service (global daily budget)
 
     Returns:
         SSE stream with answer chunks and metadata
@@ -669,6 +714,8 @@ async def stream_query_endpoint(
                         error_source="local_guard",
                     ).to_sse()
                     return
+                if not _is_mock_query_mode():  # mock answers never reach Gemini
+                    await quota_service.consume_daily_budget()
 
             conversation_id: str | None = streaming_query.conversation_id
             conversation_history: str | None = None
@@ -794,6 +841,23 @@ async def stream_query_endpoint(
             yield SSEEvent.failure(
                 error="no_relevant_documents",
                 message=message,
+            ).to_sse()
+        except DailyQuotaExceededError as e:
+            streaming_metrics.error_count += 1
+            logger.warning(f"Daily budget exhausted: {e}")
+            yield SSEEvent(
+                type="error",
+                error="daily_quota_exceeded",
+                message=str(e),
+                retry_after=_seconds_until(e.reset_at),
+                error_source="local_guard",
+            ).to_sse()
+        except QuotaStorageError as e:
+            streaming_metrics.error_count += 1
+            logger.error(f"Quota storage unavailable: {e}")
+            yield SSEEvent.failure(
+                error="quota_storage_unavailable",
+                message="Quota storage is temporarily unavailable. Please try again.",
             ).to_sse()
         except QuotaExceededError as e:
             streaming_metrics.error_count += 1

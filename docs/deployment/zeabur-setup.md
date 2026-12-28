@@ -45,6 +45,7 @@ In the Zeabur dashboard, go to your backend service settings and add the followi
 **Required:**
 ```
 GEMINI_API_KEY=<your-gemini-api-key>
+ADMIN_API_KEY=<output of: openssl rand -hex 32>
 ```
 
 **Optional (already set in zeabur.json):**
@@ -56,6 +57,7 @@ CHROMA_PERSIST_DIR=./data/chroma
 QUOTA_HOURLY_LIMIT=100
 QUOTA_DAILY_BUDGET=300
 LOCAL_UNLIMITED=false
+TRUSTED_PROXY_COUNT=1
 ```
 
 ### 2.4 Deploy Backend

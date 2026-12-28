@@ -18,4 +18,5 @@ else
 fi
 
 echo "[zeabur-start] starting API on port ${PORT}"
-exec uvicorn courseflow.api.main:app --host 0.0.0.0 --port "${PORT}"
+# --no-proxy-headers: the app resolves client IPs itself (see TRUSTED_PROXY_COUNT).
+exec uvicorn courseflow.api.main:app --host 0.0.0.0 --port "${PORT}" --no-proxy-headers

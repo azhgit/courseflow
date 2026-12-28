@@ -551,6 +551,21 @@ class QuotaStorePort(ABC):
         pass
 
     @abstractmethod
+    async def try_consume_daily(self, budget: int) -> bool:
+        """Atomically use one unit of today's budget if any is left.
+
+        Args:
+            budget: Maximum units per day
+
+        Returns:
+            True if a unit was consumed, False if the budget is already used up
+
+        Raises:
+            QuotaStorageError: If storage is unavailable
+        """
+        pass
+
+    @abstractmethod
     async def increment_daily_usage(self) -> None:
         """Atomically increment daily usage counter by 1.
 

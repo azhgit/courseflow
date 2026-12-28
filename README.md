@@ -111,11 +111,13 @@ Streaming events follow this order:
 
 ```bash
 curl -X POST "http://localhost:8000/api/v1/ingest" \
+  -H "X-Admin-Key: $ADMIN_API_KEY" \
   -F "file=@docs/biology/photosynthesis.md" \
   -F 'metadata={"subject":"biology"}'
 ```
 
 **Supported formats**: `.md`, `.markdown`, `.txt`, `.pdf`  
+**Authentication**: set `ADMIN_API_KEY` in `.env` first. The endpoint returns 401 for a missing or wrong key, and 503 when no key is configured.  
 **Validation**: max file size 10MB, extension + MIME type checks, sanitized filename/subject.
 
 ### List Ingested Documents

@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+
+- `POST /api/v1/ingest`, `/api/v1/eval/run` and `/api/v1/eval/run/local` now require the `X-Admin-Key` header. They stay disabled until `ADMIN_API_KEY` is set.
+- Rate limiting no longer trusts forged `X-Forwarded-For` or `X-Real-IP` headers. Deployments behind a proxy must set `TRUSTED_PROXY_COUNT`.
+
+### Fixed
+
+- The global daily budget is now enforced. It was never wired into the running app.
+- The per-IP limit now works on a new database. The `rate_limits` table was never created.
+
+### Removed
+
+- `QuotaMiddleware`, which was never active and duplicated the per-IP limit.
+
 ## [1.0.0] - 2026-02-25
 
 ### Added

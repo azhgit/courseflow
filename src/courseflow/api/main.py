@@ -14,7 +14,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
+from courseflow.application.quota_service import QuotaService
 from courseflow.config import settings
+from courseflow.infrastructure.quota.sqlite_quota import SQLiteQuotaStore
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +48,14 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         from courseflow.infrastructure.repositories.document_repo import SQLiteDocumentRepository
         from courseflow.infrastructure.repositories.evaluation_repo import EvaluationRepository
         from courseflow.infrastructure.repositories.query_repo import SQLiteQueryRepository
+        from courseflow.infrastructure.repositories.rate_limit_repo import (
+            SQLiteRateLimitRepository,
+        )
         from courseflow.infrastructure.repositories.subject_repo import SQLiteSubjectRepository
+
+        # Without this table the rate limiter fails open and enforces nothing.
+        await SQLiteRateLimitRepository(settings.database_path).initialize()
+        logger.info("SQLite rate_limits table initialized")
 
         query_repo = SQLiteQueryRepository()
         await query_repo.initialize()
@@ -104,25 +113,6 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         except Exception as e:
             logger.warning(f"Failed to initialize evaluation scheduler: {e}")
 
-    # Initialize quota protection (006-demo-protection)
-    try:
-        from courseflow.application.quota_service import QuotaService
-        from courseflow.infrastructure.quota.sqlite_quota import SQLiteQuotaStore
-
-        quota_store = SQLiteQuotaStore(settings.database_path)
-        quota_service = QuotaService(
-            quota_store=quota_store,
-            hourly_limit=settings.QUOTA_HOURLY_LIMIT,
-            daily_budget=settings.QUOTA_DAILY_BUDGET,
-        )
-        app.state.quota_service = quota_service
-        logger.info(
-            f"Quota protection initialized: {settings.QUOTA_HOURLY_LIMIT} req/hr, "
-            f"{settings.QUOTA_DAILY_BUDGET} req/day"
-        )
-    except Exception as e:
-        logger.warning(f"Failed to initialize quota protection: {e}")
-
     yield
 
     # Shutdown: Cleanup resources
@@ -165,7 +155,6 @@ def create_app() -> FastAPI:
         )
 
     # Rate limit middleware (Feature 008: Zeabur deployment)
-    # Must be added BEFORE quota middleware for proper ordering
     try:
         from courseflow.api.middleware.rate_limit import RateLimitMiddleware
 
@@ -186,25 +175,18 @@ def create_app() -> FastAPI:
                 RateLimitMiddleware,
                 db_path=settings.database_path,
                 hourly_limit=settings.QUOTA_HOURLY_LIMIT,
+                trusted_proxy_count=settings.TRUSTED_PROXY_COUNT,
             )
             logger.info(f"Rate limit middleware registered: {settings.QUOTA_HOURLY_LIMIT} req/hour")
     except Exception as e:
         logger.warning(f"Failed to initialize rate limit middleware: {e}")
 
-    # Quota middleware (must be added BEFORE CORS for proper ordering)
-    # Skip when local development overrides are active.
-    mock_mode = settings.MOCK_QUERY_MODE
-    if local_unlimited or mock_mode:
-        logger.info(
-            "Quota middleware disabled (LOCAL_UNLIMITED=%s, MOCK_QUERY_MODE=%s).",
-            local_unlimited,
-            mock_mode,
-        )
-    elif hasattr(app.state, "quota_service"):
-        from courseflow.api.middleware.quota_middleware import QuotaMiddleware
-
-        app.add_middleware(QuotaMiddleware, quota_service=app.state.quota_service)
-        logger.info("Quota middleware registered")
+    # Global daily budget, enforced by the query routes. Built here rather than in lifespan
+    # so it can never be missing; the store creates its table on first use.
+    app.state.quota_service = QuotaService(
+        quota_store=SQLiteQuotaStore(settings.database_path),
+        daily_budget=settings.QUOTA_DAILY_BUDGET,
+    )
 
     # CORS middleware
     app.add_middleware(

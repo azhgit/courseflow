@@ -314,26 +314,6 @@ class QuotaError(CourseFlowError):
     pass
 
 
-class IPLimitExceededError(QuotaError):
-    """Raised when per-IP hourly limit is exceeded.
-
-    Attributes:
-        ip: The IP address that exceeded limit
-        limit: The hourly request limit
-        retry_after_seconds: Seconds until IP quota resets
-    """
-
-    def __init__(self, ip: str, limit: int, retry_after_seconds: int):
-        self.ip = ip
-        self.limit = limit
-        self.retry_after_seconds = retry_after_seconds
-        message = (
-            f"IP {ip} exceeded hourly limit ({limit} requests/hour). "
-            f"Retry after {retry_after_seconds} seconds."
-        )
-        super().__init__(message)
-
-
 class DailyQuotaExceededError(QuotaError):
     """Raised when global daily budget is exhausted.
 

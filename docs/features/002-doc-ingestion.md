@@ -35,6 +35,7 @@ pytest tests/integration -v
 ### Manual Smoke Test
 ```bash
 curl -X POST "http://localhost:8000/api/v1/ingest" \
+  -H "X-Admin-Key: $ADMIN_API_KEY" \
   -F "file=@docs/biology/photosynthesis.md" \
   -F 'metadata={"subject":"biology"}'
 ```

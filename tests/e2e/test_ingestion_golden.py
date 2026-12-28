@@ -17,6 +17,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from courseflow.api.main import create_app
+from courseflow.config import settings
 
 pytestmark = pytest.mark.skipif(
     not os.getenv("GEMINI_API_KEY"),
@@ -64,11 +65,13 @@ def test_app(temp_dirs, monkeypatch):
     conn.executescript(migration_sql)
     conn.close()
 
+    monkeypatch.setattr(settings, "ADMIN_API_KEY", "test-admin-key")
+
     # Create app
     app = create_app()
 
     # Create test client
-    with TestClient(app) as client:
+    with TestClient(app, headers={"X-Admin-Key": "test-admin-key"}) as client:
         yield client
 
 

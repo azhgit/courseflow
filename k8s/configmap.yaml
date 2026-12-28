@@ -11,3 +11,5 @@ data:
   QUOTA_HOURLY_LIMIT: "100"
   QUOTA_DAILY_BUDGET: "300"
   LOCAL_UNLIMITED: "false"
+  # The frontend nginx is the only proxy that appends to X-Forwarded-For.
+  TRUSTED_PROXY_COUNT: "1"
