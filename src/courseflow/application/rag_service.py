@@ -56,6 +56,32 @@ class RAGService:
 
         logger.info(f"Initialized RAG service with threshold={similarity_threshold}, k={top_k}")
 
+    async def rewrite_follow_up(self, question: str, history: str) -> str:
+        """Turn a follow-up such as "Where does it happen?" into a searchable question.
+
+        Falls back to the original question, so a failed rewrite never fails the request.
+
+        Args:
+            question: The user's latest question
+            history: Formatted conversation history
+
+        Returns:
+            Standalone question for retrieval
+        """
+        try:
+            rewritten = await self.llm_port.rewrite_question(question, history)
+        except Exception as e:
+            logger.warning(f"Follow-up rewrite failed, searching with the original: {e!r}")
+            return question
+
+        # An empty or very long reply is not a question.
+        if not rewritten or len(rewritten) > 1000:
+            logger.warning(f"Ignored unusable follow-up rewrite ({len(rewritten)} chars)")
+            return question
+
+        logger.info(f"Follow-up rewritten for search: '{question}' -> '{rewritten}'")
+        return rewritten
+
     async def answer_query(
         self,
         query: Query,
@@ -92,7 +118,9 @@ class RAGService:
 
         # Stage 1: Generate embedding
         embedding_start = time.time()
-        query_embedding = await self.embedding_port.generate_embedding(query.text)
+        query_embedding = await self.embedding_port.generate_embedding(
+            query.search_text or query.text
+        )
         embedding_time_ms = int((time.time() - embedding_start) * 1000)
         logger.debug(f"Query embedding generated in {embedding_time_ms}ms")
 
@@ -246,7 +274,9 @@ class RAGService:
 
         # Stage 1: Generate embedding
         embedding_start = time.time()
-        query_embedding = await self.embedding_port.generate_embedding(query.text)
+        query_embedding = await self.embedding_port.generate_embedding(
+            query.search_text or query.text
+        )
         embedding_time_ms = int((time.time() - embedding_start) * 1000)
         logger.debug(f"Query embedding generated in {embedding_time_ms}ms")
 

@@ -18,8 +18,29 @@ This feature adds conversation continuity so users can ask follow-up questions w
 1. Resolve conversation (create new or load existing).
 2. Fetch recent turns for context.
 3. Apply token budget / turn limit.
-4. Execute normal RAG retrieval + generation.
-5. Persist completed turn and return `conversation_id`.
+4. If there is history, rewrite the question into a standalone search question.
+5. Execute normal RAG retrieval with the rewritten question. Generate the answer from the original question and the history.
+6. Persist completed turn and return `conversation_id`.
+
+## Follow-up Question Rewriting
+
+The search only sees one sentence. "Where does it happen?" does not say what "it" is, so the search used to return unrelated documents. One short Gemini call now turns it into "Where does photosynthesis happen?".
+
+| Decision | Reason |
+|---|---|
+| The rewrite is used only for the search | A bad rewrite cannot change what the user asked |
+| The first question is never rewritten | It has no history, so the call would be wasted |
+| On an error, a 5 s timeout or an unusable reply, search with the original question | The rewrite is an improvement, not a requirement |
+| The rewrite counts against the daily budget and the per-minute limit | It is a real Gemini request |
+| When a limit is reached, skip the rewrite and still answer | The answer matters more |
+
+Measured on 2026-12-29 with `gemini-2.5-flash-lite` and the project's knowledge base. The 10 cases were written by hand: 9 follow-ups and 1 change of topic.
+
+| | Original question | Rewritten question |
+|---|---|---|
+| Correct document ranked first | 3 of 10 | 10 of 10 |
+
+The rewrite took 0.3 to 0.5 s in 9 cases and 1.1 s in 1 case. The answer starts that much later.
 
 ## Test Guide
 ### Automated

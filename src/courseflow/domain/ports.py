@@ -93,6 +93,11 @@ class LLMPort(ABC):
         """Stream answer chunks for query and context."""
         pass
 
+    @abstractmethod
+    async def rewrite_question(self, question: str, history: str) -> str:
+        """Rewrite a follow-up question so that it makes sense without the history."""
+        pass
+
 
 class EmbeddingPort(ABC):
     """Port for text embedding operations (vector generation)."""
