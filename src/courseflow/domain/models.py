@@ -20,10 +20,12 @@ class Query(BaseModel):
         text: The question text submitted by user (1-1000 chars)
         timestamp: When query was received (UTC)
         embedding: Gemini embedding of query text (generated during processing)
+        search_text: Standalone form of a follow-up question, used only for retrieval
     """
 
     id: UUID = Field(default_factory=uuid4)
     text: str = Field(..., min_length=1, max_length=1000)
+    search_text: str | None = None
     timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC))
     embedding: list[float] | None = None
 

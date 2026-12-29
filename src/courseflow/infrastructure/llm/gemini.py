@@ -24,6 +24,9 @@ from courseflow.domain.ports import LLMPort
 
 logger = logging.getLogger(__name__)
 
+# The user waits for the rewrite before the answer starts, so give up early.
+REWRITE_TIMEOUT_SECONDS = 5
+
 
 class GeminiLLMClient(LLMPort):
     """Gemini LLM client with retry logic and error handling.
@@ -171,6 +174,43 @@ class GeminiLLMClient(LLMPort):
             else:
                 logger.error(f"Streaming error: {e}")
                 raise
+
+    async def rewrite_question(self, question: str, history: str) -> str:
+        """Rewrite a follow-up question so that it makes sense without the history.
+
+        One attempt only: callers can search with the original question instead.
+
+        Args:
+            question: The user's latest question
+            history: Earlier turns, formatted as "User: ..." / "Assistant: ..."
+
+        Returns:
+            The model's rewrite (empty when the model returns no text)
+        """
+        prompt = f"""Rewrite the user's latest question as one standalone search question.
+
+Rules:
+- Replace pronouns and missing subjects with the names they refer to in the conversation.
+- If the question already makes sense on its own, or changes the topic, return it unchanged.
+- Keep the language of the latest question. Do not add facts and do not answer it.
+- Return only the question.
+
+Conversation:
+{history}
+
+Latest question: {question}
+
+Standalone question:"""
+
+        response = await asyncio.wait_for(
+            self.client.aio.models.generate_content(
+                model=self.model_name,
+                contents=prompt,
+                config=types.GenerateContentConfig(temperature=0),
+            ),
+            timeout=REWRITE_TIMEOUT_SECONDS,
+        )
+        return (response.text or "").strip()
 
     def _build_prompt(self, query: str, context: list[str]) -> str:
         """Build RAG prompt from query and context documents.

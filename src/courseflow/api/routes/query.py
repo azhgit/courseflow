@@ -141,6 +141,35 @@ def _seconds_until(iso_time: str) -> int:
     return max(1, math.ceil(remaining.total_seconds()))
 
 
+async def _search_text_for_follow_up(
+    question: str,
+    history: str | None,
+    rag_service: Any,
+    rate_limiter: Any,
+    quota_service: QuotaService,
+) -> str | None:
+    """Return a standalone form of a follow-up question, or None to search with it as is.
+
+    The rewrite is a second Gemini call, so it counts against the same limits as the answer.
+    When a limit is reached the rewrite is skipped and the question is still answered.
+    """
+    if not history:
+        return None
+
+    if not _is_local_unlimited():
+        allowed, _ = rate_limiter.is_allowed()
+        if not allowed:
+            logger.info("Skipped follow-up rewrite: per-minute limit reached")
+            return None
+        try:
+            await quota_service.consume_daily_budget()
+        except (DailyQuotaExceededError, QuotaStorageError) as e:
+            logger.info(f"Skipped follow-up rewrite: {e}")
+            return None
+
+    return await rag_service.rewrite_follow_up(question, history)
+
+
 def _is_mock_query_mode() -> bool:
     """Whether query responses should be mocked (local development only)."""
     from courseflow.config import settings
@@ -332,6 +361,10 @@ async def query_endpoint(
         )
         await conversation_repo.add_turn(user_turn)
         logger.debug(f"Saved user turn ({user_turn.token_count} tokens)")
+
+        query.search_text = await _search_text_for_follow_up(
+            query_text, conversation_history, rag_service, rate_limiter, quota_service
+        )
 
         # === RAG PIPELINE (with conversation history) ===
         # Execute RAG pipeline with optional subject filtering and conversation history.
@@ -669,13 +702,21 @@ async def stream_query_endpoint(
                 streaming_metrics.success_count += 1
                 return
 
+            search_text = await _search_text_for_follow_up(
+                streaming_query.query,
+                conversation_history,
+                rag_service,
+                rate_limiter,
+                quota_service,
+            )
+
             all_chunks: list[str] = []
             all_sources: list[str] = []
             _all_sources_set: set[str] = set()
             first_chunk_at: datetime | None = None
 
             async for chunk_text, source_names in rag_service.stream_query(
-                query=Query(text=streaming_query.query),
+                query=Query(text=streaming_query.query, search_text=search_text),
                 subject=request.subject,
                 conversation_history=conversation_history,
             ):

@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `POST /api/v1/ingest`, `/api/v1/eval/run` and `/api/v1/eval/run/local` now require the `X-Admin-Key` header. They stay disabled until `ADMIN_API_KEY` is set.
 - Rate limiting no longer trusts forged `X-Forwarded-For` or `X-Real-IP` headers. Deployments behind a proxy must set `TRUSTED_PROXY_COUNT`.
 
+### Added
+
+- Follow-up questions are rewritten into standalone questions before the search. "Where does it happen?" now finds the right document. Each follow-up uses one more Gemini request.
+
 ### Fixed
 
 - The global daily budget is now enforced. It was never wired into the running app.
