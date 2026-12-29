@@ -18,7 +18,7 @@ CourseFlow uses environment variables for configuration in both backend and fron
 |----------|-------------|---------|-------|
 | `CORS_ORIGINS` | Allowed CORS origins (comma-separated) | `*` | Production: set to frontend URL |
 | `RATE_LIMIT_RPM` | Requests per minute limit for Gemini API | `15` | Free tier limit |
-| `RATE_LIMIT_DAILY` | Requests per day limit | `1500` | Free tier limit |
+| `RATE_LIMIT_DAILY` | Requests per day limit | `20` | Free tier limit of `gemini-2.5-flash-lite` |
 | `DATABASE_URL` | SQLite database path | `sqlite+aiosqlite:///./data/courseflow.db` | Relative to project root |
 | `CHROMA_PERSIST_DIR` | ChromaDB persistence directory | `./data/chroma` | Relative to project root |
 | `CHROMA_COLLECTION_NAME` | ChromaDB collection name | `courseflow_docs` | Change if you have multiple collections |
@@ -29,7 +29,7 @@ CourseFlow uses environment variables for configuration in both backend and fron
 | `EMBEDDING_TIMEOUT_SECONDS` | Timeout for embedding API calls | `10` | Usually fast, rarely needs increase |
 | `LOG_LEVEL` | Logging level | `INFO` | Options: `DEBUG`, `INFO`, `WARNING`, `ERROR` |
 | `QUOTA_HOURLY_LIMIT` | Per-IP requests per hour | `100` | Rate limiting (Feature 006) |
-| `QUOTA_DAILY_BUDGET` | Global daily budget of Gemini generation requests. A follow-up question uses 2 | `300` | Quota protection (Feature 006) |
+| `QUOTA_DAILY_BUDGET` | Global daily budget of Gemini generation requests. A follow-up question uses 2. Resets at midnight Pacific time, like Gemini | `20` | Quota protection (Feature 006) |
 | `QUOTA_CACHE_ENABLED` | Enable demo cache bypass | `true` | Set to `false` to disable caching |
 | `QUOTA_STREAM_DELAY_MS` | Word delay for cached responses (ms) | `30` | Simulates streaming for cached responses |
 | `LOCAL_UNLIMITED` | Disable local rate/quota enforcement | `false` | Set `true` only for local development |

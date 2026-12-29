@@ -29,7 +29,7 @@ Browser ──HTTPS──> frontend (nginx, public) ──/api/, private network
 | `PORT` | `8000` | The frontend uses this port |
 | `TRUSTED_PROXY_COUNT` | `1` | nginx sends exactly one `X-Forwarded-For` value |
 | `CORS_ORIGINS` | the frontend URL | |
-| `QUOTA_HOURLY_LIMIT` / `QUOTA_DAILY_BUDGET` | `100` / `300` | Protects the free Gemini quota |
+| `QUOTA_HOURLY_LIMIT` / `QUOTA_DAILY_BUDGET` | `100` / `20` | Protects the free Gemini quota |
 | `EVAL_SCHEDULE_ENABLED` | `false` | The daily evaluation uses the same Gemini quota |
 | `LOCAL_UNLIMITED` / `MOCK_QUERY_MODE` | `false` | |
 

@@ -4,7 +4,7 @@ Enforces the global daily budget and reports quota status. Per-IP hourly limits 
 handled by RateLimitMiddleware.
 """
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from courseflow.domain.exceptions import (
     DailyQuotaExceededError,
@@ -12,12 +12,7 @@ from courseflow.domain.exceptions import (
 )
 from courseflow.domain.models import QuotaStatus
 from courseflow.domain.ports import QuotaStorePort
-
-
-def _next_reset() -> datetime:
-    """Return the next daily reset time (midnight UTC tomorrow)."""
-    tomorrow = (datetime.now(UTC) + timedelta(days=1)).date()
-    return datetime.combine(tomorrow, datetime.min.time(), tzinfo=UTC)
+from courseflow.domain.quota_day import next_quota_reset
 
 
 class QuotaService:
@@ -31,13 +26,13 @@ class QuotaService:
     def __init__(
         self,
         quota_store: QuotaStorePort,
-        daily_budget: int = 300,
+        daily_budget: int = 20,
     ):
         """Initialize quota service.
 
         Args:
             quota_store: Persistence adapter (QuotaStorePort)
-            daily_budget: Global daily budget (default 300)
+            daily_budget: Global daily budget (default 20)
         """
         self.quota_store = quota_store
         self.daily_budget = daily_budget
@@ -51,7 +46,7 @@ class QuotaService:
         """
         if not await self.quota_store.try_consume_daily(self.daily_budget):
             raise DailyQuotaExceededError(
-                self.daily_budget, self.daily_budget, _next_reset().isoformat()
+                self.daily_budget, self.daily_budget, next_quota_reset().isoformat()
             )
 
     async def increment_cache_hit(self) -> None:
@@ -97,7 +92,7 @@ class QuotaService:
                 daily_limit=self.daily_budget,
                 daily_remaining=daily_remaining,
                 daily_percentage_used=daily_percentage,
-                daily_reset_at=_next_reset().isoformat(),
+                daily_reset_at=next_quota_reset().isoformat(),
                 quota_warning=quota_warning,
                 cached_questions_count=cached_questions_count,
                 cache_hit_rate=hit_rate,

@@ -233,6 +233,8 @@ Context Documents:
 
 Student Question: {query}
 
+Write the whole answer in the language and script of the student question, even if the documents or the conversation history use another language.
+
 Answer (be concise and factual, citing specific information from the documents):"""
 
         return prompt

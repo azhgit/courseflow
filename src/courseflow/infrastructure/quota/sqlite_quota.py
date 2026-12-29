@@ -13,6 +13,7 @@ import aiosqlite
 from courseflow.domain.exceptions import QuotaStorageError
 from courseflow.domain.models import DailyQuotaLedger
 from courseflow.domain.ports import QuotaStorePort
+from courseflow.domain.quota_day import quota_day
 
 
 class SQLiteQuotaStore(QuotaStorePort):
@@ -69,7 +70,7 @@ class SQLiteQuotaStore(QuotaStorePort):
         """
         await self._ensure_initialized()
 
-        today = datetime.now(UTC).date().isoformat()
+        today = quota_day()
         now_iso = datetime.now(UTC).isoformat()
 
         try:
@@ -150,7 +151,7 @@ class SQLiteQuotaStore(QuotaStorePort):
                     updated_at = excluded.updated_at
                     WHERE used < excluded."limit"
                     """,
-                    (now.date().isoformat(), budget, now_iso, now_iso),
+                    (quota_day(now), budget, now_iso, now_iso),
                 )
                 await db.commit()
                 return cursor.rowcount == 1
@@ -165,7 +166,7 @@ class SQLiteQuotaStore(QuotaStorePort):
         """
         await self._ensure_initialized()
 
-        today = datetime.now(UTC).date().isoformat()
+        today = quota_day()
         now_iso = datetime.now(UTC).isoformat()
 
         try:
@@ -228,7 +229,7 @@ class SQLiteQuotaStore(QuotaStorePort):
         """
         await self._ensure_initialized()
 
-        today = datetime.now(UTC).date().isoformat()
+        today = quota_day()
 
         try:
             async with aiosqlite.connect(self.database_path) as db:
@@ -249,7 +250,7 @@ class SQLiteQuotaStore(QuotaStorePort):
         """
         await self._ensure_initialized()
 
-        today = datetime.now(UTC).date().isoformat()
+        today = quota_day()
         now_iso = datetime.now(UTC).isoformat()
 
         try:
