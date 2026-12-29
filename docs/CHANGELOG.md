@@ -15,9 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Added
 
 - Follow-up questions are rewritten into standalone questions before the search. "Where does it happen?" now finds the right document. Each follow-up uses one more Gemini request.
+- The prompt asks Gemini to answer in the language of the question. Chinese "not in the documents" answers no longer list sources.
 
 ### Fixed
 
+- The default daily budget is 20, the real free limit of `gemini-2.5-flash-lite`. It was 300, so users saw Gemini errors first. The budget now resets at midnight Pacific time, together with Gemini.
 - The global daily budget is now enforced. It was never wired into the running app.
 - The per-IP limit now works on a new database. The `rate_limits` table was never created.
 - Streaming no longer blocks the event loop while waiting for Gemini.

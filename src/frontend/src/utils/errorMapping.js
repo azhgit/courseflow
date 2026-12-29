@@ -47,7 +47,7 @@ export function mapSSEErrorToErrorState(errorType, message, errorSource = null) 
   if (errorType === 'daily_quota_exceeded') {
     return {
       type: 'daily_quota',
-      message: 'Daily demo limit reached. Resets at midnight UTC.',
+      message: 'Daily demo limit reached. Resets at midnight Pacific time.',
     };
   }
 

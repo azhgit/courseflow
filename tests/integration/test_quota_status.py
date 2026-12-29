@@ -1,5 +1,8 @@
 """Integration tests for quota status endpoint."""
 
+from datetime import UTC, datetime, time, timedelta
+from zoneinfo import ZoneInfo
+
 import pytest
 import pytest_asyncio
 
@@ -118,13 +121,13 @@ async def test_quota_status_to_dict_format(quota_service: QuotaService):
 
 
 @pytest.mark.asyncio
-async def test_quota_status_reset_time_is_midnight_utc(quota_service: QuotaService):
-    """Test that reset time is set to next midnight UTC."""
+async def test_quota_status_resets_with_gemini(quota_service: QuotaService):
+    """The reported reset time is the next midnight in Pacific time."""
     status = await quota_service.get_quota_status()
 
-    # Reset at should end with T00:00:00Z (midnight UTC next day)
-    reset_at = status.daily_reset_at
-    assert reset_at.endswith("T00:00:00+00:00") or reset_at.endswith("Z")
+    reset_at = datetime.fromisoformat(status.daily_reset_at)
+    assert reset_at.astimezone(ZoneInfo("America/Los_Angeles")).time() == time.min
+    assert timedelta(0) < reset_at - datetime.now(UTC) <= timedelta(hours=25)
 
 
 @pytest.mark.asyncio

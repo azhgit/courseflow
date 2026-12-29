@@ -140,18 +140,18 @@ class RateLimitTracker(BaseModel):
     """Tracks API quota usage to enforce rate limits.
 
     This model uses a sliding window approach to track requests and enforce
-    Gemini free tier limits (15 RPM, 1500 req/day).
+    Gemini free tier limits (15 RPM, 20 req/day).
 
     Attributes:
         request_timestamps: Last N request timestamps (sliding window)
         max_requests_per_minute: RPM limit (default: 15)
-        max_requests_per_day: Daily limit (default: 1500)
+        max_requests_per_day: Daily limit (default: 20)
         window_seconds: Time window for RPM (default: 60)
     """
 
     request_timestamps: deque[datetime] = Field(default_factory=lambda: deque(maxlen=15))
     max_requests_per_minute: int = 15
-    max_requests_per_day: int = 1500
+    max_requests_per_day: int = 20
     window_seconds: int = 60
 
     model_config = {"arbitrary_types_allowed": True}
@@ -839,7 +839,7 @@ class QuotaStatus(BaseModel):
     daily_limit: int
     daily_remaining: int
     daily_percentage_used: float
-    daily_reset_at: str  # ISO 8601 timestamp (next midnight UTC)
+    daily_reset_at: str  # ISO 8601 timestamp (next midnight Pacific time)
     quota_warning: bool  # True if >= 80% used
 
     # Cache info
