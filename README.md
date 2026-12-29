@@ -7,6 +7,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)](https://github.com/astral-sh/ruff)
 
+**🌐 Live Demo: [courseflow-ai.up.railway.app](https://courseflow-ai.up.railway.app)** (runs on the free Gemini tier, so answers pause when the daily quota is used up)
+
 ## 🗺️ Navigation
 
 **Quick Links:**
@@ -335,7 +337,7 @@ pytest tests/e2e/ -v
 Gemini free tier limits (enforced by CourseFlow):
 
 - **15 requests/minute (RPM)**
-- **1,500 requests/day**
+- **20 requests/day** for `gemini-2.5-flash-lite`, reset at midnight Pacific time. A follow-up question uses 2
 - **1M tokens/minute (TPM)**
 
 When quota is exceeded, API returns HTTP 429 with `retry_after` header.
