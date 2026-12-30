@@ -5,7 +5,8 @@ This feature protects live demos from quota exhaustion by combining per-IP limit
 
 ## Key Capabilities
 - Per-IP hourly limit (`RateLimitMiddleware`, fixed 60-minute window, stored in SQLite).
-- Global daily request budget (`QuotaService.consume_daily_budget()`, called by the query routes right before Gemini).
+- Global daily request budget (`QuotaService.consume_daily_budget()`, called by the RAG service after the search, right before Gemini).
+- A question without matching documents does not use the budget. When the budget is used up, requests stop before the search.
 - Pre-cached demo questions that bypass quota usage.
 - Quota status visibility endpoint.
 - Warning state when daily usage is high.

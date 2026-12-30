@@ -14,7 +14,7 @@ RETRIEVED = ["docs/history/wwii.md", "docs/scraped/World_War_I.md"]
 
 
 class StubRagService:
-    async def answer_query(self, query, subject=None, conversation_history=None):
+    async def answer_query(self, query, subject=None, conversation_history=None, **_):
         return Answer(
             query_id=query.id,
             answer_text="The Treaty of Versailles.",
@@ -36,7 +36,7 @@ class StubRagService:
             token_usage=TokenUsage(prompt_tokens=1, completion_tokens=1, total_tokens=2),
         )
 
-    async def stream_query(self, query, subject=None, conversation_history=None):
+    async def stream_query(self, query, subject=None, conversation_history=None, **_):
         yield "The Treaty of Versailles.", RETRIEVED
 
 

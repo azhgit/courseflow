@@ -37,17 +37,37 @@ class QuotaService:
         self.quota_store = quota_store
         self.daily_budget = daily_budget
 
-    async def consume_daily_budget(self) -> None:
-        """Use one unit of the global daily budget. Call this right before calling Gemini.
+    async def ensure_daily_budget(self) -> None:
+        """Check that budget is left, without using it.
+
+        This stops a request early. Only consume_daily_budget() enforces the limit.
 
         Raises:
             DailyQuotaExceededError: If the daily budget is used up
             QuotaStorageError: If quota storage is unavailable
         """
-        if not await self.quota_store.try_consume_daily(self.daily_budget):
-            raise DailyQuotaExceededError(
-                self.daily_budget, self.daily_budget, next_quota_reset().isoformat()
-            )
+        if (await self.quota_store.get_daily_ledger()).used >= self.daily_budget:
+            raise self._budget_used_up()
+
+    async def consume_daily_budget(self, reserve: int = 0) -> None:
+        """Use one unit of the global daily budget. Call this right before calling Gemini.
+
+        Args:
+            reserve: Units that must stay available after this call
+
+        Raises:
+            DailyQuotaExceededError: If the daily budget is used up
+            QuotaStorageError: If quota storage is unavailable
+        """
+        available = self.daily_budget - reserve
+        # The store always accepts the first unit of a day, so check for zero here.
+        if available <= 0 or not await self.quota_store.try_consume_daily(available):
+            raise self._budget_used_up()
+
+    def _budget_used_up(self) -> DailyQuotaExceededError:
+        return DailyQuotaExceededError(
+            self.daily_budget, self.daily_budget, next_quota_reset().isoformat()
+        )
 
     async def increment_cache_hit(self) -> None:
         """Record cache hit (bypasses quota but counted for metrics).

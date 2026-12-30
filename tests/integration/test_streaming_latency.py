@@ -37,7 +37,9 @@ class _Repo:
 
 
 class _Rag:
-    async def stream_query(self, query, subject=None, conversation_history=None) -> AsyncGenerator:
+    async def stream_query(
+        self, query, subject=None, conversation_history=None, **_
+    ) -> AsyncGenerator:
         yield "first ", ["doc.md"]
         yield "second ", ["doc.md"]
 

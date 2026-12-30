@@ -3,7 +3,7 @@
 import logging
 import math
 import statistics
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -48,22 +48,6 @@ router = APIRouter(prefix="/api/v1", tags=["query"])
 DOCS_DIR = Path("docs")
 SERVICE_UNAVAILABLE_MESSAGE = "The AI service is temporarily unavailable. Please try again."
 INTERNAL_ERROR_MESSAGE = "Something went wrong on our side. Please try again."
-_QUERY_STOP_WORDS = {
-    "what",
-    "which",
-    "how",
-    "why",
-    "when",
-    "where",
-    "who",
-    "tell",
-    "about",
-    "explain",
-    "and",
-    "the",
-    "for",
-    "with",
-}
 
 
 def _normalize_source_path(source: str) -> str | None:
@@ -109,31 +93,19 @@ def _normalize_source_path(source: str) -> str | None:
     return None
 
 
-def _extract_topic_from_query(query_text: str) -> str:
-    """Extract the main topic/subject from a query.
-
-    Returns relevant nouns/subjects from the query, or a generic "this topic"
-    if extraction fails.
-    """
-    # Remove common question words and extract content words
-    words = query_text.lower().split()
-    stop_words = _QUERY_STOP_WORDS | {"a", "an", "is", "are", "be", "been", "being"}
-
-    content_words = [w for w in words if w not in stop_words and len(w) > 2]
-
-    if content_words:
-        # Return first 2 significant words as topic
-        topic = " ".join(content_words[:2])
-        return topic
-
-    return "this topic"
-
-
 def _is_local_unlimited() -> bool:
     """Whether local quota/rate limits are disabled for development."""
     from courseflow.config import settings
 
     return settings.LOCAL_UNLIMITED
+
+
+def _count_generation(quota_service: QuotaService) -> Callable[[], Awaitable[None]] | None:
+    """Return what counts one Gemini answer, or None when local limits are off.
+
+    The RAG service calls it after the search, so a question without documents is free.
+    """
+    return None if _is_local_unlimited() else quota_service.consume_daily_budget
 
 
 def _seconds_until(iso_time: str) -> int:
@@ -163,7 +135,8 @@ async def _search_text_for_follow_up(
             logger.info("Skipped follow-up rewrite: per-minute limit reached")
             return None
         try:
-            await quota_service.consume_daily_budget()
+            # Leave one unit, because the answer is counted after the search.
+            await quota_service.consume_daily_budget(reserve=1)
         except (DailyQuotaExceededError, QuotaStorageError) as e:
             logger.info(f"Skipped follow-up rewrite: {e}")
             return None
@@ -319,7 +292,7 @@ async def query_endpoint(
                     message="Rate limit exceeded (local guard)",
                     retry_after=retry_after,
                 )
-            await quota_service.consume_daily_budget()
+            await quota_service.ensure_daily_budget()
 
         logger.info(f"Received query: {query.id} - '{query.text[:50]}...'")
 
@@ -373,6 +346,7 @@ async def query_endpoint(
             query,
             subject=request.subject,
             conversation_history=conversation_history,
+            before_generate=_count_generation(quota_service),
         )
 
         # Format sources (deduplicate by document source path, preserve order)
@@ -444,7 +418,7 @@ async def query_endpoint(
     except NoRelevantDocumentsError as e:
         # Treat "no relevant documents" as a normal (non-error) outcome.
         # Still save assistant turn and return conversation_id.
-        message = no_answer_message(query_text, _extract_topic_from_query(query_text))
+        message = no_answer_message(query_text)
         logger.info(
             f"No relevant documents for query {query.id}: threshold={e.threshold} max_similarity={e.max_similarity}"
         )
@@ -660,7 +634,7 @@ async def stream_query_endpoint(
                     ).to_sse()
                     return
                 if not _is_mock_query_mode():  # mock answers never reach Gemini
-                    await quota_service.consume_daily_budget()
+                    await quota_service.ensure_daily_budget()
 
             conversation_id: str | None = streaming_query.conversation_id
             conversation_history: str | None = None
@@ -718,6 +692,7 @@ async def stream_query_endpoint(
                 query=Query(text=streaming_query.query, search_text=search_text),
                 subject=request.subject,
                 conversation_history=conversation_history,
+                before_generate=_count_generation(quota_service),
             ):
                 yield SSEEvent.chunk(chunk_text).to_sse()
                 all_chunks.append(chunk_text)
@@ -758,9 +733,7 @@ async def stream_query_endpoint(
 
         except NoRelevantDocumentsError:
             streaming_metrics.error_count += 1
-            message = no_answer_message(
-                streaming_query.query, _extract_topic_from_query(streaming_query.query)
-            )
+            message = no_answer_message(streaming_query.query)
             yield SSEEvent.failure(
                 error="no_relevant_documents",
                 message=message,

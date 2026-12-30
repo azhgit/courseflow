@@ -60,7 +60,7 @@ def setup_client():
 
     class FakeRag:
         async def stream_query(
-            self, query, subject=None, conversation_history=None
+            self, query, subject=None, conversation_history=None, **_
         ) -> AsyncGenerator[tuple[str, list[str]], None]:
             yield ("Hello ", ["python-async.md"])
             yield ("world", ["python-async.md"])
@@ -115,7 +115,7 @@ def test_no_relevant_documents_not_saved(setup_client) -> None:
 
     class EmptyRag:
         async def stream_query(
-            self, query, subject=None, conversation_history=None
+            self, query, subject=None, conversation_history=None, **_
         ) -> AsyncGenerator[tuple[str, list[str]], None]:
             raise NoRelevantDocumentsError("none")
             yield ("", [])

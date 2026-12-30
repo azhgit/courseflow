@@ -18,13 +18,9 @@ from courseflow.application.no_answer import no_answer_message
     ],
 )
 def test_message_uses_the_language_of_the_question(question, start):
-    assert no_answer_message(question, "rain tomorrow").startswith(start)
-
-
-def test_english_message_names_the_topic():
-    assert no_answer_message("Will it rain?", "rain").endswith("information about rain.")
+    assert no_answer_message(question).startswith(start)
 
 
 @pytest.mark.parametrize("question", ["台北明天會下雨嗎？", "明天会下雨吗？", "Will it rain?"])
 def test_message_counts_as_a_refusal(question):
-    assert answer_indicates_no_information(no_answer_message(question, "rain"))
+    assert answer_indicates_no_information(no_answer_message(question))

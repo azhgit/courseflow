@@ -2,7 +2,7 @@
 
 import logging
 import time
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Awaitable, Callable
 
 from courseflow.application.document_filters import filter_development_docs
 from courseflow.domain.exceptions import NoRelevantDocumentsError
@@ -87,6 +87,7 @@ class RAGService:
         query: Query,
         subject: str | None = None,
         conversation_history: str | None = None,
+        before_generate: Callable[[], Awaitable[None]] | None = None,
     ) -> Answer:
         """Execute RAG pipeline to answer user query.
 
@@ -103,6 +104,8 @@ class RAGService:
             query: User's question (validated Query model)
             subject: Optional subject filter for retrieval
             conversation_history: Optional formatted conversation history for multi-turn context
+            before_generate: Awaited after documents are found, right before the LLM call.
+                An exception from it stops the query.
 
         Returns:
             Answer with generated text, sources, and metadata
@@ -178,6 +181,9 @@ class RAGService:
                 f"score={result.similarity_score:.3f}"
             )
 
+        if before_generate:
+            await before_generate()
+
         # Stage 4: Generate answer using LLM
         llm_start = time.time()
 
@@ -240,6 +246,7 @@ class RAGService:
         query: Query,
         subject: str | None = None,
         conversation_history: str | None = None,
+        before_generate: Callable[[], Awaitable[None]] | None = None,
     ) -> AsyncGenerator[tuple[str, list[str]], None]:
         """Execute RAG pipeline streaming answer chunks.
 
@@ -259,6 +266,8 @@ class RAGService:
             query: User's question (validated Query model)
             subject: Optional subject filter for retrieval
             conversation_history: Optional formatted conversation history for multi-turn context
+            before_generate: Awaited after documents are found, right before the LLM call.
+                An exception from it stops the query.
 
         Yields:
             Tuple of (text_chunk, source_names) as streaming progresses
@@ -336,6 +345,9 @@ class RAGService:
                 f"  [{i + 1}] {result.document.metadata.source}: "
                 f"score={result.similarity_score:.3f}"
             )
+
+        if before_generate:
+            await before_generate()
 
         # Stage 4: Stream answer using LLM
         llm_start = time.time()

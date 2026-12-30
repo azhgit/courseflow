@@ -38,7 +38,9 @@ class _FakeRepo:
 
 
 class _FakeRag:
-    async def stream_query(self, query, subject=None, conversation_history=None) -> AsyncGenerator:
+    async def stream_query(
+        self, query, subject=None, conversation_history=None, **_
+    ) -> AsyncGenerator:
         for chunk in ("A ", "B ", "C "):
             yield chunk, ["test.md"]
             await asyncio.sleep(0)
