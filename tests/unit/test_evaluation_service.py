@@ -9,6 +9,7 @@ import pytest
 
 from courseflow.application.evaluation_service import EvaluationService
 from courseflow.domain.eval_models import EvaluationRun, EvaluationStatus, Metrics
+from courseflow.domain.exceptions import QuotaExceededError
 
 
 class _FakeRepo:
@@ -106,3 +107,27 @@ async def test_compare_to_baseline_detects_latency_regression(tmp_path) -> None:
 
     assert result["comparisons"]["latency_p95"]["regressed"] is True
     assert result["overall_regression"] is True
+
+
+async def test_used_up_daily_quota_stops_the_evaluation_without_waiting(
+    tmp_path, monkeypatch
+) -> None:
+    waits: list[float] = []
+    calls: list[int] = []
+
+    async def sleep(seconds: float) -> None:
+        waits.append(seconds)
+
+    async def execute(_pair) -> None:
+        calls.append(1)
+        raise QuotaExceededError("Used up.", retry_after=3600, daily=True)
+
+    monkeypatch.setattr("courseflow.application.evaluation_service.asyncio.sleep", sleep)
+    service = EvaluationService(_FakeRepo(None, None), _UnusedRag(), tmp_path / "dataset.json")
+    monkeypatch.setattr(service, "_execute_test_case", execute)
+
+    with pytest.raises(QuotaExceededError) as error:
+        await service._execute_test_case_with_retry(None, 1)
+
+    assert error.value.daily
+    assert (len(calls), waits) == (1, [])

@@ -30,11 +30,13 @@ class QuotaExceededError(CourseFlowError):
 
     Attributes:
         retry_after: Seconds to wait before retrying
+        daily: True when the daily limit is used up, so a retry fails until the daily reset
     """
 
-    def __init__(self, message: str, retry_after: int = 0):
+    def __init__(self, message: str, retry_after: int = 0, daily: bool = False):
         super().__init__(message)
         self.retry_after = retry_after
+        self.daily = daily
 
 
 class NoRelevantDocumentsError(CourseFlowError):

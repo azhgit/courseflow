@@ -57,6 +57,21 @@ async def test_retries_stop_after_five_attempts(embed):
     assert len(requests) == 5
 
 
+async def test_used_up_daily_quota_is_not_retried(embed):
+    build, requests = embed
+    with pytest.raises(QuotaExceededError) as error:
+        await build(httpx.Response(429, json={"quotaId": "EmbedContentRequestsPerDay"}))
+    assert error.value.daily
+    assert "quotaId" not in error.value.message
+    assert len(requests) == 1
+
+
+async def test_per_minute_quota_is_retried(embed):
+    build, requests = embed
+    assert await build(httpx.Response(429), OK) == [0.1, 0.2]
+    assert len(requests) == 2
+
+
 def test_quota_errors_wait_longer():
     class State:
         attempt_number = 1

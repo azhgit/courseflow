@@ -20,7 +20,7 @@ from courseflow.api.dependencies import (
 )
 from courseflow.api.main import create_app
 from courseflow.config import settings
-from courseflow.domain.exceptions import QuotaStorageError
+from courseflow.domain.exceptions import QuotaExceededError, QuotaStorageError
 from courseflow.domain.models import Answer, Conversation, RateLimitTracker
 from courseflow.infrastructure.quota.sqlite_quota import SQLiteQuotaStore
 
@@ -120,6 +120,39 @@ class TestDailyBudget:
         assert [e["type"] for e in events] == ["error"]
         assert events[0]["error"] == "daily_quota_exceeded"
         assert rag.calls == 1
+
+    @pytest.mark.parametrize(
+        ("daily", "json_type", "stream_type"),
+        [
+            (True, "daily_quota_exceeded", "daily_quota_exceeded"),
+            (False, "quota_exceeded", "rate_limit_exceeded"),
+        ],
+    )
+    def test_gemini_429_names_the_limit(
+        self, make_client, rag, monkeypatch, daily, json_type, stream_type
+    ):
+        """Gemini can reject a request while the app still has budget left."""
+        client = make_client()
+        error = QuotaExceededError("Clear message.", retry_after=20, daily=daily)
+
+        async def answer_query(*_, **__):
+            raise error
+
+        async def stream_query(**_):
+            raise error
+            yield
+
+        monkeypatch.setattr(rag, "answer_query", answer_query)
+        monkeypatch.setattr(rag, "stream_query", stream_query)
+
+        response = client.post("/api/v1/query", json=QUESTION)
+        [event] = _events(client.post("/api/v1/query/stream", json=QUESTION))
+
+        assert response.status_code == 429
+        assert response.headers["Retry-After"] == "20"
+        assert response.json()["error"]["type"] == json_type
+        assert (event["error"], event["message"]) == (stream_type, "Clear message.")
+        assert (event["retry_after"], event["error_source"]) == (20, "gemini")
 
     def test_status_endpoint_reports_real_usage(self, make_client):
         client = make_client(QUOTA_DAILY_BUDGET=10)

@@ -534,7 +534,7 @@ async def query_endpoint(
         source = "local_guard" if "local guard" in e.message.lower() else "gemini"
         error_response = ErrorResponse(
             error=ErrorDetail(
-                type="quota_exceeded",
+                type="daily_quota_exceeded" if e.daily else "quota_exceeded",
                 message=e.message,
                 details={"retry_after": e.retry_after, "source": source},
             )
@@ -787,7 +787,7 @@ async def stream_query_endpoint(
             error_source = "local_guard" if "local guard" in e.message.lower() else "gemini"
             yield SSEEvent(
                 type="error",
-                error="rate_limit_exceeded",
+                error="daily_quota_exceeded" if e.daily else "rate_limit_exceeded",
                 message=e.message,
                 retry_after=e.retry_after,
                 error_source=error_source,
