@@ -32,10 +32,8 @@ export function SourcePreview({ sourceName, sourcePath, onClose, highlightTerms 
           setError('Invalid response format');
         }
       } catch (err) {
-        console.warn('Failed to fetch from API, using mock:', err);
-        const mockContent = getMockContent(sourcePath);
-        if (mockContent) setContent(mockContent);
-        else setError('Source not found');
+        console.warn('Failed to load source:', err);
+        setError('Could not load this source. Check your connection, then open it again.');
       } finally {
         setLoading(false);
       }
@@ -49,84 +47,6 @@ export function SourcePreview({ sourceName, sourcePath, onClose, highlightTerms 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
-
-  const getMockContent = (path) => {
-    const mockData = {
-      'docs/biology/photosynthesis.md': `# Photosynthesis
-
-Photosynthesis is the process by which plants convert light energy into chemical energy stored in glucose.
-
-## The Light-Dependent Reactions
-
-The light-dependent reactions occur in the thylakoid membranes of chloroplasts:
-- Photons strike chlorophyll molecules
-- Electrons are excited to higher energy states
-- Water molecules are split (photolysis)
-- ATP and NADPH are produced
-
-## The Calvin Cycle
-
-The Calvin Cycle converts CO₂ into glucose using ATP and NADPH:
-
-1. Carbon Fixation: CO₂ combines with RuBP
-2. Reduction Phase: 3-PG is reduced to G3P
-3. Regeneration: RuBP is regenerated
-
-Overall equation: 6CO₂ + 6H₂O + light energy → C₆H₁₂O₆ + 6O₂`,
-
-      'docs/programming/python-async.md': `# Async/Await in Python
-
-Async/await allows writing non-blocking code that handles multiple concurrent operations efficiently.
-
-## What is Asynchronous Programming?
-
-Asynchronous programming allows long-running operations without blocking the main thread.
-
-## Coroutines
-
-A coroutine is a function defined with async def that can be paused and resumed.
-
-## Common Use Cases
-
-- Network Requests: Fetch data from multiple URLs concurrently
-- File I/O: Read/write multiple files without blocking
-- Database Queries: Execute multiple queries in parallel
-- Real-time Applications: Handle many concurrent connections`,
-
-      'docs/history/wwii.md': `# World War II: Causes and Outbreak
-
-World War II (1939-1945) was the deadliest conflict in human history.
-
-## Treaty of Versailles (1919)
-
-The treaty created conditions that led to WWII by humiliating Germany with reparations and territorial losses.
-
-## Rise of Hitler
-
-Adolf Hitler exploited Germany's economic and political crisis, promising to restore German pride.
-
-## Immediate Causes
-
-- Germany's invasion of Poland (September 1, 1939)
-- Britain and France declare war on Germany (September 3, 1939)`,
-
-      'docs/math/matrices.md': `# Matrix Multiplication
-
-Matrix multiplication is fundamental in linear algebra with applications in ML and computer graphics.
-
-## Definition
-
-If A is m×n and B is n×p, then AB is an m×p matrix where each element is a dot product.
-
-## Properties
-
-- Not Commutative: AB ≠ BA
-- Associative: (AB)C = A(BC)
-- Identity Matrix: AI = A`,
-    };
-
-    return mockData[path] || null;
-  };
 
   // Responsive breakpoint: treat >=768px as "desktop/tablet" mode
   const isWide = true; // 所有裝置統一置中顯示
