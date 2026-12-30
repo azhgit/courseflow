@@ -181,6 +181,16 @@ class TestQueryEndpointContract:
         assert data["data"]["sources"] == []
         assert "metadata" in data
 
+    def test_no_relevant_documents_answers_in_the_question_language(self, client, mock_rag_service):
+        from courseflow.domain.exceptions import NoRelevantDocumentsError
+
+        mock_rag_service.answer_query.side_effect = NoRelevantDocumentsError("none")
+
+        response = client.post("/api/v1/query", json={"query": "台北明天會下雨嗎？"})
+
+        assert response.status_code == 200
+        assert response.json()["data"]["answer"].startswith("我無法回答這個問題。")
+
     def test_quota_exceeded_error(self, client, mock_rag_service):
         """Test 429 response for quota exceeded."""
         from courseflow.domain.exceptions import QuotaExceededError

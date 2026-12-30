@@ -38,7 +38,7 @@ Expected:
 
 ### Failure Cases
 - Empty query -> HTTP 400 before stream start.
-- No relevant documents -> stream emits `error` and closes cleanly.
+- No relevant documents -> stream emits `error` and closes cleanly. The message follows the script of the question (`application/no_answer.py`); questions in other Latin-script languages get English, because the script does not tell them apart.
 
 ## Success Signals
 - Perceived latency significantly improved.

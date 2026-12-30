@@ -22,6 +22,7 @@ from courseflow.api.dependencies import (
 )
 from courseflow.api.routes.quota import get_quota_service
 from courseflow.application.answer_checks import answer_indicates_no_information
+from courseflow.application.no_answer import no_answer_message
 from courseflow.application.quota_service import QuotaService
 from courseflow.application.streaming_conversation_service import StreamingConversationService
 from courseflow.application.streaming_service import streaming_metrics
@@ -443,9 +444,7 @@ async def query_endpoint(
     except NoRelevantDocumentsError as e:
         # Treat "no relevant documents" as a normal (non-error) outcome.
         # Still save assistant turn and return conversation_id.
-        # Extract topic from query for personalized response
-        topic = _extract_topic_from_query(query_text)
-        message = f"I cannot answer that question. The provided documents do not contain information about {topic}."
+        message = no_answer_message(query_text, _extract_topic_from_query(query_text))
         logger.info(
             f"No relevant documents for query {query.id}: threshold={e.threshold} max_similarity={e.max_similarity}"
         )
@@ -759,8 +758,9 @@ async def stream_query_endpoint(
 
         except NoRelevantDocumentsError:
             streaming_metrics.error_count += 1
-            topic = _extract_topic_from_query(streaming_query.query)
-            message = f"I cannot answer that question. The provided documents do not contain information about {topic}."
+            message = no_answer_message(
+                streaming_query.query, _extract_topic_from_query(streaming_query.query)
+            )
             yield SSEEvent.failure(
                 error="no_relevant_documents",
                 message=message,
