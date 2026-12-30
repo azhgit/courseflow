@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The message for a question without matching documents uses the language of the question (Chinese, Japanese, Korean or English). It was always English.
 - A new knowledge base in the image now reaches existing deployments. The start script used to copy it only to an empty volume. The old index is kept, and `scripts/restore_index.sh` brings it back.
 - Scraping an article again removes the old chunks that a shorter version no longer needs.
 - The Wikipedia scraper converts the rendered HTML to Markdown. It used to strip wikitext with regular expressions, which left broken captions and markup, lost formulas such as CO₂, and put the whole article on one line. The files in `docs/scraped/` are rebuilt from the same article revisions and name their source and licence. The search index in `data/chroma/` is rebuilt from them.

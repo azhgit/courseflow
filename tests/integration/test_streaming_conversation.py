@@ -125,3 +125,7 @@ def test_no_relevant_documents_not_saved(setup_client) -> None:
     events = _parse_events(response.text)
     assert any(e.get("error") == "no_relevant_documents" for e in events)
     assert len(repo.conversations) == 0
+
+    response = client.post("/api/v1/query/stream", json={"query": "台北明天會下雨嗎？"})
+    (event,) = _parse_events(response.text)
+    assert event["message"].startswith("我無法回答這個問題。")
