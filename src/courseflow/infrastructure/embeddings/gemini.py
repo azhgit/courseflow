@@ -4,13 +4,14 @@ This module provides async embedding generation using Google's Gemini API.
 Implements retry logic and error categorization for production use.
 """
 
+import logging
 from typing import cast
 
 import httpx
 from tenacity import (
     RetryCallState,
     retry,
-    retry_if_exception_type,
+    retry_if_exception,
     stop_after_attempt,
     wait_exponential,
 )
@@ -24,6 +25,9 @@ from courseflow.domain.exceptions import (
     TimeoutError as CourseFlowTimeoutError,
 )
 from courseflow.domain.ports import EmbeddingPort
+from courseflow.infrastructure.gemini_quota import gemini_quota_error
+
+logger = logging.getLogger(__name__)
 
 _quota_wait = wait_exponential(multiplier=2, min=5, max=60)
 _transient_wait = wait_exponential(multiplier=1, min=1, max=10)
@@ -33,6 +37,13 @@ def _retry_wait(state: RetryCallState) -> float:
     """Wait longer after a quota error, because the quota resets once per minute."""
     error = state.outcome.exception() if state.outcome else None
     return (_quota_wait if isinstance(error, QuotaExceededError) else _transient_wait)(state)
+
+
+def _should_retry(error: BaseException) -> bool:
+    """Retry temporary failures. A used-up daily quota does not come back within the retries."""
+    if isinstance(error, QuotaExceededError):
+        return not error.daily
+    return isinstance(error, ServiceUnavailableError)
 
 
 class GeminiEmbeddingClient(EmbeddingPort):
@@ -69,13 +80,13 @@ class GeminiEmbeddingClient(EmbeddingPort):
     @retry(
         stop=stop_after_attempt(5),
         wait=_retry_wait,
-        retry=retry_if_exception_type((ServiceUnavailableError, QuotaExceededError)),
+        retry=retry_if_exception(_should_retry),
         reraise=True,
     )
     async def generate_embedding(self, text: str, timeout: int = 10) -> list[float]:
         """Generate embedding vector for text.
 
-        Retries quota errors, 5xx responses and connection errors with exponential backoff.
+        Retries per-minute quota errors, 5xx responses and connection errors with exponential backoff.
         Other 4xx responses (such as an invalid API key) fail immediately.
 
         Args:
@@ -98,13 +109,8 @@ class GeminiEmbeddingClient(EmbeddingPort):
 
             # Check for rate limiting
             if response.status_code == 429:
-                detail = response.text.strip()
-                if len(detail) > 300:
-                    detail = f"{detail[:300]}..."
-                raise QuotaExceededError(
-                    f"Gemini embedding quota exceeded: {detail or 'HTTP 429'}",
-                    retry_after=60,  # Estimate 60s for RPM reset
-                )
+                logger.warning(f"Gemini embedding quota exceeded: {response.text}")
+                raise gemini_quota_error(response.text)
 
             # Check for service errors
             if response.status_code >= 500:

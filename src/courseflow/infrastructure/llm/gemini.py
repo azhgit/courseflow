@@ -22,6 +22,7 @@ from courseflow.domain.exceptions import (
 from courseflow.domain.models import TokenUsage
 from courseflow.domain.ports import LLMPort
 from courseflow.domain.question_language import question_language
+from courseflow.infrastructure.gemini_quota import gemini_quota_error
 
 logger = logging.getLogger(__name__)
 
@@ -163,10 +164,7 @@ class GeminiLLMClient(LLMPort):
             error_msg = str(e)
             if "429" in error_msg or "quota" in error_msg.lower():
                 logger.error(f"Rate limit exceeded during streaming: {e}")
-                raise QuotaExceededError(
-                    message=f"Gemini API quota exceeded during streaming: {e}",
-                    retry_after=60,
-                ) from e
+                raise gemini_quota_error(error_msg) from e
             elif "503" in error_msg or "unavailable" in error_msg.lower():
                 logger.error(f"Service unavailable during streaming: {e}")
                 raise ServiceUnavailableError(
@@ -297,13 +295,8 @@ Answer (be concise and factual, citing specific information from the documents):
             error_str = str(e).lower()
 
             if "quota" in error_str or "rate limit" in error_str or "429" in error_str:
-                # Extract retry_after from error if available
-                retry_after = 60  # Default to 1 minute
                 logger.warning(f"Gemini API quota exceeded: {e}")
-                raise QuotaExceededError(
-                    message=f"Gemini API quota exceeded: {e}",
-                    retry_after=retry_after,
-                ) from e
+                raise gemini_quota_error(str(e)) from e
 
             elif "503" in error_str or "unavailable" in error_str:
                 logger.error(f"Gemini API unavailable: {e}")
@@ -363,12 +356,8 @@ Answer (be concise and factual, citing specific information from the documents):
             error_str = str(e).lower()
 
             if "quota" in error_str or "rate limit" in error_str or "429" in error_str:
-                retry_after = 60
                 logger.warning(f"Gemini API quota exceeded during streaming: {e}")
-                raise QuotaExceededError(
-                    message=f"Gemini API quota exceeded during streaming: {e}",
-                    retry_after=retry_after,
-                ) from e
+                raise gemini_quota_error(str(e)) from e
 
             elif "503" in error_str or "unavailable" in error_str:
                 logger.error(f"Gemini API unavailable during streaming: {e}")

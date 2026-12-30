@@ -179,7 +179,7 @@ class EvaluationService:
                 return await self._execute_test_case(pair)
             except QuotaExceededError as exc:
                 last_exc = exc
-                if attempt < max_retries:
+                if attempt < max_retries and not exc.daily:
                     backoff_delay = backoff_delays[min(attempt, len(backoff_delays) - 1)]
                     delay = max(backoff_delay, exc.retry_after)
                     logger.warning(
@@ -192,13 +192,14 @@ class EvaluationService:
                     )
                     await asyncio.sleep(delay)
                 else:
-                    # Abort entire evaluation after sustained quota exhaustion.
+                    # Abort entire evaluation: retries or the daily quota are used up.
                     raise QuotaExceededError(
                         message=(
                             f"Evaluation aborted at test {index}/15 after quota retries exhausted: "
                             f"{exc.message}"
                         ),
                         retry_after=exc.retry_after,
+                        daily=exc.daily,
                     ) from exc
             except Exception as exc:
                 last_exc = exc
