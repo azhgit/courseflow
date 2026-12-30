@@ -31,6 +31,18 @@ The scraper reads the rendered HTML (`/page/{title}/with_html`) and converts it 
 - **Revisions:** the files in `docs/scraped/` were rebuilt on 2026-12-30 from the revisions that were live at each file's `scraped_at`. One block of broken markup in the Brexit revision was removed by hand.
 - **Search index:** changing these files does not update ChromaDB. Scrape without `--no-ingest` to index the new text.
 
+### Search comparison (2026-12-30)
+The nine public articles were re-indexed in a copy of the live index, which is now `data/chroma/`, and compared with 44 fixed questions (15 golden, 29 about the articles).
+
+| | Old index | New index |
+|---|---|---|
+| Right document first | 44/44 | 44/44 |
+| Answer in the top 3 chunks (article questions) | 29/29 | 29/29 |
+| Answer in the first chunk (article questions) | 27/29 | 27/29 |
+| Scraped chunks with leftover markup | 124/125 | 0/121 |
+
+Retrieval did not change; the text sent to Gemini is clean. The questions were easy enough for both indexes to score full marks, and generated answers were not compared.
+
 ## Test Guide
 ### Automated
 ```bash
