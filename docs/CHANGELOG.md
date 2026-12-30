@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Follow-up questions are rewritten into standalone questions before the search. "Where does it happen?" now finds the right document. Each follow-up uses one more Gemini request.
 - The prompt names the language to answer in, taken from the script of the question (`domain/question_language.py`). Asking Gemini to work out the language itself failed on 3 of 6 real questions, including both follow-ups; naming it gave 6 of 6. Chinese "not in the documents" answers no longer list sources.
 
+- The Wikipedia article "Russo-Ukrainian war" (revision of March 2026) is part of the repository and the search index. The live site already cited it, but its source preview failed because the file was missing.
+
 ### Fixed
 
 - A new knowledge base in the image now reaches existing deployments. The start script used to copy it only to an empty volume. The old index is kept, and `scripts/restore_index.sh` brings it back.

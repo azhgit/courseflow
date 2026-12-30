@@ -43,6 +43,11 @@ The nine public articles were re-indexed in a copy of the live index, which is n
 
 Retrieval did not change; the text sent to Gemini is clean. The questions were easy enough for both indexes to score full marks, and generated answers were not compared.
 
+### Tenth article (2026-12-30)
+`Russo-Ukrainian_War.md` was in the live index but not in the repository, so the site cited it and the source preview failed. It is now in `docs/scraped/` with its 15 chunks in `data/chroma/` (147 → 162 chunks). The results of the 44 questions above are identical before and after.
+
+The war is ongoing and the text is the revision of March 2026. Scrape the article again to update it.
+
 ## Test Guide
 ### Automated
 ```bash
