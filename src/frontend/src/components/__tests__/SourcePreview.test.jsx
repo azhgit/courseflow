@@ -58,4 +58,20 @@ describe('SourcePreview', () => {
     expect(body).toHaveTextContent('Real title');
     expect(body).toHaveTextContent('End');
   });
+
+  it('shows an error instead of sample text when the request fails', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+    render(
+      <SourcePreview
+        sourceName="photosynthesis.md"
+        sourcePath="docs/biology/photosynthesis.md"
+        onClose={() => {}}
+      />
+    );
+
+    expect(await screen.findByText(/could not load this source/i)).toBeInTheDocument();
+    expect(document.querySelector('.answer')).toBeNull();
+    vi.restoreAllMocks();
+  });
 });
