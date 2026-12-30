@@ -21,6 +21,7 @@ from courseflow.domain.exceptions import (
 )
 from courseflow.domain.models import TokenUsage
 from courseflow.domain.ports import LLMPort
+from courseflow.domain.question_language import question_language
 
 logger = logging.getLogger(__name__)
 
@@ -225,6 +226,9 @@ Standalone question:"""
         # Combine context documents
         context_text = "\n\n".join([f"Document {i + 1}:\n{doc}" for i, doc in enumerate(context)])
 
+        # Gemini misjudges the language of short questions after a long history, so name it.
+        language = question_language(query) or f'the language of this question: "{query}"'
+
         # Build prompt with instruction, context, and query
         prompt = f"""You are a helpful educational assistant. Answer the student's question using ONLY the information provided in the context documents below. If the answer cannot be found in the context, say so explicitly.
 
@@ -233,7 +237,7 @@ Context Documents:
 
 Student Question: {query}
 
-Write the whole answer in the language and script of the student question, even if the documents or the conversation history use another language.
+Write the whole answer in {language}, even if the documents or the conversation history use another language. This also applies when the answer cannot be found.
 
 Answer (be concise and factual, citing specific information from the documents):"""
 

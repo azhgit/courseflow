@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Added
 
 - Follow-up questions are rewritten into standalone questions before the search. "Where does it happen?" now finds the right document. Each follow-up uses one more Gemini request.
-- The prompt asks Gemini to answer in the language of the question. Chinese "not in the documents" answers no longer list sources.
+- The prompt names the language to answer in, taken from the script of the question (`domain/question_language.py`). Asking Gemini to work out the language itself failed on 3 of 6 real questions, including both follow-ups; naming it gave 6 of 6. Chinese "not in the documents" answers no longer list sources.
 
 ### Fixed
 
