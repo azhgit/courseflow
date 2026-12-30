@@ -32,7 +32,7 @@ class _FakeConversationRepo:
 
 
 class _FakeRag:
-    async def stream_query(self, query, subject=None, conversation_history=None):
+    async def stream_query(self, query, subject=None, conversation_history=None, **_):
         if "xyzabc123notarealquery" in query.text:
             raise NoRelevantDocumentsError("none")
         yield ("chunk one ", ["test.md"])

@@ -19,8 +19,14 @@ from courseflow.api.dependencies import (
     get_rate_limiter,
 )
 from courseflow.api.main import create_app
+from courseflow.application.quota_service import QuotaService
 from courseflow.config import settings
-from courseflow.domain.exceptions import QuotaExceededError, QuotaStorageError
+from courseflow.domain.exceptions import (
+    DailyQuotaExceededError,
+    NoRelevantDocumentsError,
+    QuotaExceededError,
+    QuotaStorageError,
+)
 from courseflow.domain.models import Answer, Conversation, RateLimitTracker
 from courseflow.infrastructure.quota.sqlite_quota import SQLiteQuotaStore
 
@@ -29,14 +35,27 @@ QUESTION = {"query": "What is photosynthesis?"}
 
 
 class FakeRag:
+    """Counts generated answers. Like the real service, it finds documents first."""
+
     def __init__(self) -> None:
         self.calls = 0
+        self.searches = 0
+        self.has_documents = True
 
-    async def answer_query(self, query, **_):
+    async def _search(self, before_generate):
+        self.searches += 1
+        if not self.has_documents:
+            raise NoRelevantDocumentsError("none")
+        if before_generate:
+            await before_generate()
+
+    async def answer_query(self, query, before_generate=None, **_):
+        await self._search(before_generate)
         self.calls += 1
         return Answer(query_id=query.id, answer_text="An answer.", sources=[], latency_ms=1)
 
-    async def stream_query(self, **_):
+    async def stream_query(self, before_generate=None, **_):
+        await self._search(before_generate)
         self.calls += 1
         yield "An answer.", []
 
@@ -168,6 +187,26 @@ class TestDailyBudget:
         assert client.post("/api/v1/query", json={"query": "  "}).status_code == 400
         assert client.get("/api/v1/quota/status").json()["daily"]["used"] == 0
 
+    @pytest.mark.parametrize("path", ["/api/v1/query", "/api/v1/query/stream"])
+    def test_question_without_documents_does_not_use_budget(self, make_client, rag, path):
+        client = make_client(QUOTA_DAILY_BUDGET=1)
+        rag.has_documents = False
+
+        assert "cannot answer" in client.post(path, json=QUESTION).text
+        assert client.get("/api/v1/quota/status").json()["daily"]["used"] == 0
+
+        rag.has_documents = True
+        assert "An answer." in client.post(path, json=QUESTION).text
+        assert client.get("/api/v1/quota/status").json()["daily"]["used"] == 1
+
+    @pytest.mark.parametrize("path", ["/api/v1/query", "/api/v1/query/stream"])
+    def test_used_up_budget_stops_before_the_search(self, make_client, rag, path):
+        client = make_client(QUOTA_DAILY_BUDGET=1)
+        client.post(path, json=QUESTION)
+
+        assert "daily_quota_exceeded" in client.post(path, json=QUESTION).text
+        assert rag.searches == 1
+
     def test_local_unlimited_skips_budget(self, make_client):
         client = make_client(QUOTA_DAILY_BUDGET=1, LOCAL_UNLIMITED=True)
 
@@ -185,6 +224,15 @@ class TestDailyBudget:
 
         assert "quota_storage_unavailable" in response.text
         assert rag.calls == 0
+
+    async def test_reserve_keeps_the_last_unit(self, tmp_path):
+        """The first unit of a day is the edge case: the store has no row to compare with."""
+        service = QuotaService(SQLiteQuotaStore(str(tmp_path / "quota.db")), daily_budget=1)
+
+        with pytest.raises(DailyQuotaExceededError):
+            await service.consume_daily_budget(reserve=1)
+
+        await service.consume_daily_budget()
 
     async def test_concurrent_consumption_never_exceeds_budget(self, tmp_path):
         store = SQLiteQuotaStore(str(tmp_path / "quota.db"))

@@ -24,11 +24,13 @@ class RecordingRag:
         self.rewrites.append((question, history))
         return STANDALONE
 
-    async def answer_query(self, query, **_):
+    async def answer_query(self, query, before_generate, **_):
+        await before_generate()
         self.searches.append((query.text, query.search_text))
         return Answer(query_id=query.id, answer_text="An answer.", sources=[], latency_ms=1)
 
-    async def stream_query(self, query, **_):
+    async def stream_query(self, query, before_generate, **_):
+        await before_generate()
         self.searches.append((query.text, query.search_text))
         yield "An answer.", []
 

@@ -32,7 +32,7 @@ The search only sees one sentence. "Where does it happen?" does not say what "it
 | The first question is never rewritten | It has no history, so the call would be wasted |
 | On an error, a 5 s timeout or an unusable reply, search with the original question | The rewrite is an improvement, not a requirement |
 | The rewrite counts against the daily budget and the per-minute limit | It is a real Gemini request |
-| When a limit is reached, skip the rewrite and still answer | The answer matters more |
+| When a limit is reached, skip the rewrite and still answer. The rewrite never takes the last unit of the daily budget | The answer matters more |
 
 Measured on 2026-12-29 with `gemini-2.5-flash-lite` and the project's knowledge base. The 10 cases were written by hand: 9 follow-ups and 1 change of topic.
 

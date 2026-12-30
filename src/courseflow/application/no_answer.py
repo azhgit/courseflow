@@ -2,6 +2,10 @@
 
 from courseflow.domain.question_language import question_language
 
+_ENGLISH = (
+    "I cannot answer that question. "
+    "The provided documents do not contain information about this topic."
+)
 _TRADITIONAL = "我無法回答這個問題。提供的文件中沒有相關資訊。"
 _MESSAGES = {
     "Traditional Chinese": _TRADITIONAL,
@@ -13,13 +17,9 @@ _MESSAGES = {
 }
 
 
-def no_answer_message(question: str, topic: str) -> str:
+def no_answer_message(question: str) -> str:
     """Say in the language of the question that no document matches.
 
-    Gemini is not called here, so the text is fixed. The topic is only used in English: it is
-    found by splitting on spaces, which does not work for Chinese or Japanese.
+    Gemini is not called here, so the text is fixed.
     """
-    return _MESSAGES.get(question_language(question) or "") or (
-        "I cannot answer that question. "
-        f"The provided documents do not contain information about {topic}."
-    )
+    return _MESSAGES.get(question_language(question) or "", _ENGLISH)
