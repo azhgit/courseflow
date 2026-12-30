@@ -9,8 +9,9 @@ Browser ──HTTPS──> frontend (nginx, public) ──/api/, private network
 
 - Only `frontend` has a public domain. `backend` is reachable only on Railway's private network.
 - The browser sees one origin, so it makes no CORS requests.
-- The volume holds SQLite and ChromaDB. On the first start, `scripts/start.sh` copies the
-  knowledge base from the image into the empty volume. Later starts leave the volume alone.
+- The volume holds SQLite and ChromaDB. On start, `scripts/start.sh` compares the knowledge base in
+  the image with the one on the volume. When they come from different seeds, it moves the old one to
+  `data/chroma.previous` and installs the new one. SQLite, which holds the conversations, is not touched.
 
 ## Services
 
@@ -82,5 +83,6 @@ curl -sN -X POST "$URL/api/v1/query/stream" -H 'content-type: application/json' 
 | 502 on `/api/` for a few seconds | The backend is restarting. A service with a volume cannot run two instances at once, so each redeploy has a short gap |
 | 502 on `/api/` that stays | `BACKEND_URL` or the backend `PORT` is wrong. Check `railway logs --service backend` |
 | Every user hits the hourly limit together | `CLIENT_IP_SOURCE` or `TRUSTED_PROXY_COUNT` is wrong, so all requests share one IP |
-| New documents in the image do not appear | The volume already has a knowledge base, so the seed is not copied. Use `POST /api/v1/ingest`, or empty `/app/data/chroma` and redeploy |
+| Search is worse after a knowledge base update | In the backend container run `bash scripts/restore_index.sh`, then restart the service. Run it again to undo |
+| Uploaded documents disappear after a knowledge base update | A new seed replaces the whole index, including documents from `POST /api/v1/ingest`. They are still in `data/chroma.previous`. SQLite still lists them, so uploading the same file again reports a duplicate |
 | Ingest returns 503 | `ADMIN_API_KEY` is empty |

@@ -1,28 +1,39 @@
-"""Unit tests for MediaWiki adapter helpers."""
+"""Unit tests for the MediaWiki adapter."""
 
+import httpx
+import pytest
+
+from courseflow.domain.scraping.exceptions import ArticleNotFoundError
 from courseflow.infrastructure.scrapers.mediawiki import MediaWikiAdapter
 
+PAGES = "/w/rest.php/v1/page"
 
-class TestMediaWikiRedirectParsing:
-    """Test redirect parsing for MediaWiki source content."""
 
-    def test_extract_redirect_target(self) -> None:
-        adapter = object.__new__(MediaWikiAdapter)
-        target = adapter._extract_redirect_target(  # noqa: SLF001
-            {"source": "#REDIRECT [[Biological carbon fixation]]"}
-        )
-        assert target == "Biological_carbon_fixation"
+def _adapter(handler) -> MediaWikiAdapter:
+    adapter = MediaWikiAdapter(rate_limit=10)
+    adapter.client = httpx.AsyncClient(
+        transport=httpx.MockTransport(handler), follow_redirects=True
+    )
+    return adapter
 
-    def test_extract_redirect_target_with_anchor_and_alias(self) -> None:
-        adapter = object.__new__(MediaWikiAdapter)
-        target = adapter._extract_redirect_target(  # noqa: SLF001
-            {"source": "#redirect [[Biological carbon fixation#Section|alias]]"}
-        )
-        assert target == "Biological_carbon_fixation"
 
-    def test_extract_redirect_target_non_redirect(self) -> None:
-        adapter = object.__new__(MediaWikiAdapter)
-        target = adapter._extract_redirect_target(  # noqa: SLF001
-            {"source": "Regular article content"}
-        )
-        assert target is None
+async def test_fetch_article_follows_redirects_to_the_rendered_html() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == f"{PAGES}/Carbon_Fixation/with_html":
+            target = f"{PAGES}/Biological_carbon_fixation/with_html"
+            return httpx.Response(307, headers={"location": target})
+        assert request.url.path == f"{PAGES}/Biological_carbon_fixation/with_html"
+        page = {"id": 1, "title": "Biological carbon fixation", "html": "<p>Text</p>"}
+        return httpx.Response(200, json=page)
+
+    article = await _adapter(handler).fetch_article("Carbon Fixation")
+
+    assert article["title"] == "Carbon Fixation"
+    assert article["canonical_title"] == "Biological carbon fixation"
+    assert article["source_url"].endswith("/wiki/Biological_carbon_fixation")
+    assert article["raw_api_response"]["html"] == "<p>Text</p>"
+
+
+async def test_missing_article() -> None:
+    with pytest.raises(ArticleNotFoundError):
+        await _adapter(lambda _: httpx.Response(404)).fetch_article("Nothing")

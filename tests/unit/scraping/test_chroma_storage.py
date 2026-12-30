@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import chromadb
 import pytest
 
 from courseflow.domain.scraping.exceptions import StorageError
@@ -67,6 +69,37 @@ class TestChromaDBIngestChunks:
         adapter = object.__new__(ChromaDBStorageAdapter)
         result = await adapter.ingest_chunks([], "Test Article")
         assert result == 0
+
+    async def test_shorter_new_version_replaces_all_old_chunks(self, tmp_path) -> None:
+        from courseflow.infrastructure.scrapers.chroma_storage import ChromaDBStorageAdapter
+        from courseflow.infrastructure.scrapers.rate_limiter import RateLimiter
+
+        def chunks(article: str, version: str, count: int) -> list[dict]:
+            return [
+                {
+                    "text": f"{version} {i}",
+                    "article_title": article,
+                    "source_url": f"https://en.wikipedia.org/wiki/{article}",
+                    "chunk_index": i,
+                    "total_chunks": count,
+                    "word_count": 2,
+                    "created_at": datetime.now(UTC),
+                }
+                for i in range(count)
+            ]
+
+        adapter = object.__new__(ChromaDBStorageAdapter)
+        client = chromadb.PersistentClient(path=str(tmp_path))
+        adapter.collection = client.create_collection("articles")
+        adapter._embedding_client = AsyncMock()  # noqa: SLF001
+        adapter._embedding_client.generate_embedding.return_value = [0.1, 0.2]  # noqa: SLF001
+        adapter._embedding_rate_limiter = RateLimiter(rate=10.0)  # noqa: SLF001
+
+        await adapter.ingest_chunks(chunks("Brexit", "old", 3), "Brexit")
+        await adapter.ingest_chunks(chunks("Other", "other", 1), "Other")
+        await adapter.ingest_chunks(chunks("Brexit", "new", 2), "Brexit")
+
+        assert sorted(adapter.collection.get()["documents"]) == ["new 0", "new 1", "other 0"]
 
 
 class TestChromaDBCheckArticle:

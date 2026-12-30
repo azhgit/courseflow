@@ -22,6 +22,27 @@ Useful options:
 - `--rate-limit <float>`
 - topic list for batch operations
 
+## Content Cleaning
+The scraper reads the rendered HTML (`/page/{title}/with_html`) and converts it to Markdown in `infrastructure/scrapers/wikipedia_html.py`.
+
+- **Why not wikitext:** templates carry content. `{{chem2|CO2}}` is only readable after Wikipedia expands it, and nested markup cannot be removed safely with regular expressions.
+- **Kept:** headings, paragraphs, lists, quotes and formulas (`CO₂`, `H⁺`).
+- **Removed:** images and captions, tables, infoboxes, citations, and sections such as "References" and "See also".
+- **Revisions:** the files in `docs/scraped/` were rebuilt on 2026-12-30 from the revisions that were live at each file's `scraped_at`. One block of broken markup in the Brexit revision was removed by hand.
+- **Search index:** changing these files does not update ChromaDB. Scrape without `--no-ingest` to index the new text.
+
+### Search comparison (2026-12-30)
+The nine public articles were re-indexed in a copy of the live index, which is now `data/chroma/`, and compared with 44 fixed questions (15 golden, 29 about the articles).
+
+| | Old index | New index |
+|---|---|---|
+| Right document first | 44/44 | 44/44 |
+| Answer in the top 3 chunks (article questions) | 29/29 | 29/29 |
+| Answer in the first chunk (article questions) | 27/29 | 27/29 |
+| Scraped chunks with leftover markup | 124/125 | 0/121 |
+
+Retrieval did not change; the text sent to Gemini is clean. The questions were easy enough for both indexes to score full marks, and generated answers were not compared.
+
 ## Test Guide
 ### Automated
 ```bash

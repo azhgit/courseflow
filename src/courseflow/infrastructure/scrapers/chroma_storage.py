@@ -130,6 +130,12 @@ class ChromaDBStorageAdapter(StoragePort):
                 ids=ids,
             )
 
+            # A shorter new version leaves the last chunks of the old version behind.
+            stored = self.collection.get(where={"source_url": chunks[0]["source_url"]}, include=[])
+            stale = sorted(set(stored["ids"]) - set(ids))
+            if stale:
+                self.collection.delete(ids=stale)
+
             return len(chunks)
 
         except Exception as e:

@@ -15,42 +15,14 @@ class TestExtractContent:
     """Test content extraction from MediaWiki API responses."""
 
     @pytest.mark.asyncio
-    async def test_extract_from_source_field(self, processor: ContentProcessor) -> None:
-        raw = {"source": "Hello world. This is a test article."}
-        result = await processor.extract_content(raw)
-        assert "Hello world" in result
-
-    @pytest.mark.asyncio
-    async def test_extract_from_extract_field(self, processor: ContentProcessor) -> None:
-        raw = {"extract": "Plain text extract content."}
-        result = await processor.extract_content(raw)
-        assert "Plain text extract content" in result
-
-    @pytest.mark.asyncio
-    async def test_extract_html_not_supported(self, processor: ContentProcessor) -> None:
-        raw = {"html": "<p>content</p>"}
-        with pytest.raises(ParsingError, match="HTML response format not supported"):
-            await processor.extract_content(raw)
+    async def test_extract_from_html(self, processor: ContentProcessor) -> None:
+        result = await processor.extract_content({"html": "<h2>Title</h2><p>Hello <b>you</b>.</p>"})
+        assert result == "## Title\n\nHello you."
 
     @pytest.mark.asyncio
     async def test_extract_unexpected_structure(self, processor: ContentProcessor) -> None:
-        raw = {"unexpected_key": "value"}
         with pytest.raises(ParsingError, match="Unexpected API response structure"):
-            await processor.extract_content(raw)
-
-    @pytest.mark.asyncio
-    async def test_extract_removes_html_tags(self, processor: ContentProcessor) -> None:
-        raw = {"source": "Hello <b>bold</b> world."}
-        result = await processor.extract_content(raw)
-        assert "<b>" not in result
-        assert "bold" in result
-
-    @pytest.mark.asyncio
-    async def test_extract_removes_mediawiki_markup(self, processor: ContentProcessor) -> None:
-        raw = {"source": "Hello {{template}} [[link|text]] world."}
-        result = await processor.extract_content(raw)
-        assert "{{template}}" not in result
-        assert "text" in result
+            await processor.extract_content({"source": "wikitext is not supported"})
 
 
 class TestChunkContent:
@@ -126,50 +98,6 @@ class TestEstimateChunkCount:
 
 class TestHelperMethods:
     """Test private helper methods."""
-
-    def test_remove_html_tags(self, processor: ContentProcessor) -> None:
-        result = processor._remove_html_tags("<p>Hello <b>world</b></p>")  # noqa: SLF001
-        assert result == "Hello world"
-
-    def test_remove_mediawiki_templates(self, processor: ContentProcessor) -> None:
-        result = processor._remove_mediawiki_markup("Before {{cite web|url=x}} after")  # noqa: SLF001
-        assert "{{" not in result
-        assert "Before" in result
-
-    def test_remove_mediawiki_file_refs(self, processor: ContentProcessor) -> None:
-        result = processor._remove_mediawiki_markup("Text [[File:image.png]] more")  # noqa: SLF001
-        assert "[[File:" not in result
-
-    def test_remove_mediawiki_image_refs(self, processor: ContentProcessor) -> None:
-        result = processor._remove_mediawiki_markup("Text [[Image:photo.jpg]] more")  # noqa: SLF001
-        assert "[[Image:" not in result
-
-    def test_wiki_link_to_text(self, processor: ContentProcessor) -> None:
-        result = processor._remove_mediawiki_markup("See [[Wikipedia|the site]] now")  # noqa: SLF001
-        assert "the site" in result
-        assert "[[" not in result
-
-    def test_remove_external_links(self, processor: ContentProcessor) -> None:
-        result = processor._remove_mediawiki_markup(  # noqa: SLF001
-            "Click [https://example.com here] please"
-        )
-        assert "here" in result
-        assert "https://" not in result
-
-    def test_remove_ref_tags(self, processor: ContentProcessor) -> None:
-        result = processor._remove_mediawiki_markup(  # noqa: SLF001
-            "Fact<ref name='x'>citation</ref> here"
-        )
-        assert "<ref" not in result
-
-    def test_remove_bold_italic(self, processor: ContentProcessor) -> None:
-        result = processor._remove_mediawiki_markup("'''bold''' and ''italic''")  # noqa: SLF001
-        assert "'''" not in result
-        assert "''" not in result
-
-    def test_normalize_whitespace(self, processor: ContentProcessor) -> None:
-        result = processor._normalize_whitespace("  hello   world  \n\n  test  ")  # noqa: SLF001
-        assert result == "hello world test"
 
     def test_get_overlap_sentences_empty(self, processor: ContentProcessor) -> None:
         result = processor._get_overlap_sentences([], 100)  # noqa: SLF001
