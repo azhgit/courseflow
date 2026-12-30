@@ -353,6 +353,18 @@ select:focus-visible {
   color: var(--neutral-gray-600);
 }
 
+/* Documents are longer than answers, so their headings need clear levels. */
+.source-document .answer h1 { font-size: 20px; }
+.source-document .answer h2 { font-size: 17px; margin-top: 20px; }
+.source-document .answer h3 { font-size: 15px; }
+
+.answer mark {
+  padding: 2px 4px;
+  border-radius: 2px;
+  background: #FCD34D;
+  color: inherit;
+}
+
 .answer-table {
   overflow-x: auto;
 }

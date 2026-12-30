@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { buildUrl } from '../api/client';
+import { stripFrontMatter } from '../utils/sourceMarkdown.js';
+import { AnswerMarkdown } from './AnswerMarkdown.jsx';
 
 export function SourcePreview({ sourceName, sourcePath, onClose, highlightTerms = [] }) {
   const [content, setContent] = useState(null);
@@ -126,48 +128,6 @@ If A is m×n and B is n×p, then AB is an m×p matrix where each element is a do
     return mockData[path] || null;
   };
 
-  const highlightContent = (text, terms) => {
-    if (!text || terms.length === 0) return text;
-    let result = text;
-    terms.forEach((term) => {
-      const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const regex = new RegExp(`(${escaped})`, 'gi');
-      result = result.replace(
-        regex,
-        '<mark style="background-color:#FCD34D;padding:2px 4px;border-radius:2px;">$1</mark>'
-      );
-    });
-    return result;
-  };
-
-  const renderContent = (text) => {
-    const lines = highlightContent(text, highlightTerms).split('\n');
-    const output = [];
-    let i = 0;
-    while (i < lines.length) {
-      const line = lines[i];
-      if (line.startsWith('### ')) { output.push(`<h3 style="font-size:15px;font-weight:600;color:#0F172A;margin:16px 0 6px;">${line.slice(4)}</h3>`); i++; continue; }
-      if (line.startsWith('## '))  { output.push(`<h2 style="font-size:17px;font-weight:600;color:#0F172A;margin:20px 0 8px;">${line.slice(3)}</h2>`); i++; continue; }
-      if (line.startsWith('# '))   { output.push(`<h1 style="font-size:20px;font-weight:700;color:#0F172A;margin:0 0 14px;">${line.slice(2)}</h1>`); i++; continue; }
-      if (line.startsWith('- ')) {
-        const items = [];
-        while (i < lines.length && lines[i].startsWith('- ')) { items.push(`<li style="margin:4px 0;color:#334155;">${lines[i].slice(2)}</li>`); i++; }
-        output.push(`<ul style="margin:8px 0 12px;padding-left:20px;list-style-type:disc;">${items.join('')}</ul>`);
-        continue;
-      }
-      if (/^\d+\.\s/.test(line)) {
-        const items = [];
-        while (i < lines.length && /^\d+\.\s/.test(lines[i])) { items.push(`<li style="margin:4px 0;color:#334155;">${lines[i].replace(/^\d+\.\s/, '')}</li>`); i++; }
-        output.push(`<ol style="margin:8px 0 12px;padding-left:20px;list-style-type:decimal;">${items.join('')}</ol>`);
-        continue;
-      }
-      if (line === '') { output.push('<br />'); i++; continue; }
-      output.push(`<p style="margin:0 0 10px;color:#334155;line-height:1.6;">${line}</p>`);
-      i++;
-    }
-    return output.join('');
-  };
-
   // Responsive breakpoint: treat >=768px as "desktop/tablet" mode
   const isWide = true; // 所有裝置統一置中顯示
 
@@ -257,7 +217,9 @@ If A is m×n and B is n×p, then AB is an m×p matrix where each element is a do
               </div>
             )}
             {content && !loading && (
-              <div dangerouslySetInnerHTML={{ __html: renderContent(content) }} />
+              <div className="source-document">
+                <AnswerMarkdown content={stripFrontMatter(content)} highlightTerms={highlightTerms} />
+              </div>
             )}
             {!content && !loading && !error && (
               <div className="flex items-center justify-center py-10">

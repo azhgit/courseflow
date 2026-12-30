@@ -67,4 +67,8 @@ describe('extractKeywords', () => {
     expect(result).toContain('computer');
     expect(result).toContain('vision');
   });
+
+  it('should remove Markdown marks', () => {
+    expect(extractKeywords('**Treaty** of `await` (glucose)')).toEqual(['treaty', 'await', 'glucose']);
+  });
 });

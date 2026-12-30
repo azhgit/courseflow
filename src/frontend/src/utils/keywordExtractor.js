@@ -42,8 +42,8 @@ export function extractKeywords(query, maxKeywords = 5) {
   const seen = new Set();
 
   for (const word of words) {
-    // Remove punctuation from edges
-    const cleanWord = word.replace(/^[.,!?;:"'[\]]+|[.,!?;:"'[\]]+$/g, '');
+    // Remove punctuation and Markdown marks from edges
+    const cleanWord = word.replace(/^[.,!?;:"'[\]()*_`#]+|[.,!?;:"'[\]()*_`#]+$/g, '');
 
     // Apply filters
     if (
