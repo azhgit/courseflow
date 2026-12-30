@@ -100,6 +100,7 @@ class ScrapingOrchestrator:
                 # Remove raw_api_response before passing to model
                 model_data = {k: v for k, v in article_data.items() if k != "raw_api_response"}
                 model_data["content"] = content
+                model_data["word_count"] = len(content.split())
                 article = WikipediaArticle(**model_data)
                 source_file_path = self._save_article_markdown(article)
 
@@ -214,6 +215,7 @@ class ScrapingOrchestrator:
             f"word_count: {article.word_count}\n"
             "---\n\n"
             f"# {article.canonical_title}\n\n"
+            f"Source: [Wikipedia]({article.source_url}), CC BY-SA 4.0\n\n"
             f"{article.content}\n"
         )
         file_path.write_text(content, encoding="utf-8")

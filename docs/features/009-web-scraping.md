@@ -22,6 +22,15 @@ Useful options:
 - `--rate-limit <float>`
 - topic list for batch operations
 
+## Content Cleaning
+The scraper reads the rendered HTML (`/page/{title}/with_html`) and converts it to Markdown in `infrastructure/scrapers/wikipedia_html.py`.
+
+- **Why not wikitext:** templates carry content. `{{chem2|CO2}}` is only readable after Wikipedia expands it, and nested markup cannot be removed safely with regular expressions.
+- **Kept:** headings, paragraphs, lists, quotes and formulas (`CO₂`, `H⁺`).
+- **Removed:** images and captions, tables, infoboxes, citations, and sections such as "References" and "See also".
+- **Revisions:** the files in `docs/scraped/` were rebuilt on 2026-12-30 from the revisions that were live at each file's `scraped_at`. One block of broken markup in the Brexit revision was removed by hand.
+- **Search index:** changing these files does not update ChromaDB. Scrape without `--no-ingest` to index the new text.
+
 ## Test Guide
 ### Automated
 ```bash

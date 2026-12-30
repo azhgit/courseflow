@@ -4,7 +4,6 @@ This module implements the ProcessingPort interface for extracting clean text
 from MediaWiki API responses and chunking content with sentence boundaries.
 """
 
-import re
 from datetime import UTC, datetime
 from typing import Any
 
@@ -12,6 +11,7 @@ import nltk  # type: ignore[import-untyped]
 
 from courseflow.domain.scraping.exceptions import ChunkingError, ParsingError
 from courseflow.domain.scraping.ports import ProcessingPort
+from courseflow.infrastructure.scrapers.wikipedia_html import html_to_markdown
 
 
 class ContentProcessor(ProcessingPort):
@@ -32,39 +32,21 @@ class ContentProcessor(ProcessingPort):
             nltk.download("punkt", quiet=True)
 
     async def extract_content(self, raw_api_response: dict[str, Any]) -> str:
-        """Extract clean text content from MediaWiki API response.
+        """Extract the article as Markdown from MediaWiki API response.
 
         Args:
             raw_api_response: Raw JSON response from MediaWiki REST API
 
         Returns:
-            Clean plain text content
+            Article text as Markdown
 
         Raises:
             ParsingError: Invalid or unexpected API response structure
         """
         try:
-            # MediaWiki REST API v1 structure
-            if "source" in raw_api_response:
-                # Parse wikitext source
-                content = raw_api_response["source"]
-            elif "html" in raw_api_response:
-                # Parse HTML (would need html2text library)
-                raise ParsingError("HTML response format not supported yet")
-            elif "extract" in raw_api_response:
-                # Plain text extract (from summary endpoint)
-                content = raw_api_response["extract"]
-            else:
+            if "html" not in raw_api_response:
                 raise ParsingError(f"Unexpected API response structure: {raw_api_response.keys()}")
-
-            # Remove HTML tags if present
-            content = self._remove_html_tags(content)
-
-            # Remove MediaWiki markup
-            content = self._remove_mediawiki_markup(content)
-
-            # Normalize whitespace
-            content = self._normalize_whitespace(content)
+            content = html_to_markdown(raw_api_response["html"])
 
             # Validate UTF-8
             if not await self.validate_utf8(content):
@@ -72,8 +54,8 @@ class ContentProcessor(ProcessingPort):
 
             return content
 
-        except KeyError as e:
-            raise ParsingError(f"Missing expected field in API response: {e}") from e
+        except ParsingError:
+            raise
         except Exception as e:
             raise ParsingError(f"Failed to extract content: {e}") from e
 
@@ -184,43 +166,6 @@ class ContentProcessor(ProcessingPort):
         # Simple estimation: total_words / chunk_size, rounded up
         estimated = (word_count + chunk_size - 1) // chunk_size
         return max(1, estimated)
-
-    def _remove_html_tags(self, text: str) -> str:
-        """Remove HTML tags from text."""
-        # Simple regex-based HTML tag removal
-        clean = re.sub(r"<[^>]+>", "", text)
-        return clean
-
-    def _remove_mediawiki_markup(self, text: str) -> str:
-        """Remove MediaWiki markup (templates, links, etc.)."""
-        # Remove templates: {{template}}
-        text = re.sub(r"\{\{[^}]+\}\}", "", text)
-
-        # Remove file/image references: [[File:...]]
-        text = re.sub(r"\[\[File:[^\]]+\]\]", "", text)
-        text = re.sub(r"\[\[Image:[^\]]+\]\]", "", text)
-
-        # Convert wiki links [[link|text]] to just text
-        text = re.sub(r"\[\[([^|\]]+\|)?([^\]]+)\]\]", r"\2", text)
-
-        # Remove external links markup
-        text = re.sub(r"\[https?://[^\s\]]+ ([^\]]+)\]", r"\1", text)
-
-        # Remove ref tags: <ref>...</ref>
-        text = re.sub(r"<ref[^>]*>.*?</ref>", "", text, flags=re.DOTALL)
-
-        # Remove bold/italic markup
-        text = re.sub(r"'{2,}", "", text)
-
-        return text
-
-    def _normalize_whitespace(self, text: str) -> str:
-        """Normalize whitespace in text."""
-        # Replace multiple spaces/newlines with single space
-        text = re.sub(r"\s+", " ", text)
-        # Strip leading/trailing whitespace
-        text = text.strip()
-        return text
 
     def _create_chunk_dict(
         self, sentences: list[str], chunk_index: int, article_title: str, source_url: str

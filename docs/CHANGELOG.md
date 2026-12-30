@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The Wikipedia scraper converts the rendered HTML to Markdown. It used to strip wikitext with regular expressions, which left broken captions and markup, lost formulas such as CO₂, and put the whole article on one line. The files in `docs/scraped/` are rebuilt from the same article revisions and name their source and licence. The search index still has the old text until it is rebuilt.
 - The source preview shows a connection error when a source cannot be loaded. It used to show built-in sample text as if it were the real document.
 - The source preview renders Markdown with the same safe component as answers. It used to insert the document as raw HTML, and showed `**` and the metadata block of scraped documents.
 - A Gemini 429 shows a clear message. Users used to see the raw JSON from Gemini. A used-up daily quota now says when it resets, and embeddings and evaluations stop retrying it.

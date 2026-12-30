@@ -4,7 +4,6 @@ This module implements the ScrapingPort interface for fetching Wikipedia
 article content via the MediaWiki REST API with rate limiting and retries.
 """
 
-import re
 from datetime import UTC, datetime
 from typing import Any
 
@@ -79,19 +78,7 @@ class MediaWikiAdapter(ScrapingPort):
             ParsingError: Invalid API response format
         """
         try:
-            current_title = title
-            data: dict[str, Any] | None = None
-
-            for _ in range(3):
-                data = await self._request_page(current_title)
-                redirect_target = self._extract_redirect_target(data)
-                if not redirect_target or redirect_target == current_title:
-                    break
-                current_title = redirect_target
-
-            if data is None:
-                raise ParsingError(f"Failed to fetch article '{title}'")
-
+            data = await self._request_page(title)
             return self._build_article_dict(title, data)
 
         except httpx.TimeoutException as e:
@@ -185,8 +172,8 @@ class MediaWikiAdapter(ScrapingPort):
     async def _request_page(self, title: str) -> dict[str, Any]:
         """Request one article page from MediaWiki REST API."""
         async with self.rate_limiter:
-            url = f"{self.base_url}/page/{self._encode_title(title)}"
-            response = await self.client.get(url)
+            url = f"{self.base_url}/page/{self._encode_title(title)}/with_html"
+            response = await self.client.get(url)  # the client follows article redirects
 
             if response.status_code == 404:
                 raise ArticleNotFoundError(title)
@@ -198,19 +185,6 @@ class MediaWikiAdapter(ScrapingPort):
 
             response.raise_for_status()
             return response.json()
-
-    def _extract_redirect_target(self, api_response: dict[str, Any]) -> str | None:
-        """Extract redirect target from MediaWiki source content."""
-        source = api_response.get("source")
-        if not isinstance(source, str):
-            return None
-
-        match = re.match(r"^\s*#redirect\s*\[\[([^\]]+)\]\]", source, flags=re.IGNORECASE)
-        if not match:
-            return None
-
-        target = match.group(1).split("|", 1)[0].split("#", 1)[0].strip()
-        return self._encode_title(target) if target else None
 
     def _build_article_dict(
         self, original_title: str, api_response: dict[str, Any]
@@ -233,17 +207,8 @@ class MediaWikiAdapter(ScrapingPort):
             page_id = api_response.get("id")
             revision_id = api_response.get("latest", {}).get("id")
 
-            # Get source content (wikitext or HTML)
-            if "source" in api_response:
-                content = api_response["source"]
-            elif "html" in api_response:
-                # For HTML response, would need additional processing
-                content = api_response["html"]
-            else:
+            if "html" not in api_response:
                 raise ParsingError("No content found in API response")
-
-            # Calculate word count
-            word_count = len(content.split())
 
             # Build source URL
             source_url = f"https://en.wikipedia.org/wiki/{self._encode_title(canonical_title)}"
@@ -252,7 +217,6 @@ class MediaWikiAdapter(ScrapingPort):
                 "title": original_title,
                 "canonical_title": canonical_title,
                 "source_url": source_url,
-                "word_count": word_count,
                 "retrieved_at": datetime.now(UTC),
                 "raw_api_response": api_response,  # Store raw response for processor
                 "api_response_metadata": {
